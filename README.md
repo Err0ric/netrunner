@@ -30,7 +30,7 @@ Switch with the dots on the open cache card in the desktop app, or with the `var
 
 ## Install
 
-One install brings everything: `netrunner` pulls in `netrunner-crew` (the crabs), [skins](https://github.com/hellosverre/claude-skins) by hellosverre (the transcript skins) and [filetree](https://github.com/data-goblin/claude-code-filetree) by data-goblin (the file tree, in matching colors). Both are MIT and listed in this marketplace from their own repositories, pinned to the commits Netrunner is tested with.
+One install brings everything: `netrunner` pulls in `netrunner-crew` (the crabs), [skins](https://github.com/hellosverre/claude-skins) by hellosverre (the transcript skins) and [filetree](https://github.com/data-goblin/claude-code-filetree) by data-goblin (the file tree, in matching colors). All four live in this repository, so installing fetches code from nowhere else. skins and filetree are MIT-licensed copies of the versions Netrunner is tested with, read for security before they were included: see [plugins/skins](plugins/skins/README.md) and [plugins/filetree](plugins/filetree/README.md) for where each came from and what differs.
 
 From a shell:
 
@@ -47,7 +47,7 @@ filetree's sidebar needs the fullscreen layout in a terminal (`/tui fullscreen`,
 
 ### Already have skins or filetree?
 
-If you installed `skins` from `hellosverre/claude-skins` or `filetree` from `data-goblin/claude-code-filetree` before, switch to the copies listed here, or you end up with two of each.
+If you installed `skins` from `hellosverre/claude-skins` or `filetree` from `data-goblin/claude-code-filetree` before, switch to the copies included here, or you end up with two of each.
 
 1. Note the filetree options you changed in `/config` (Open at start, Palette and so on): uninstalling removes them.
 2. Remove the old copies, then bring in the ones listed here. Updating `netrunner` does not install a plugin that is missing, so install them by name; `netrunner` does not load until `skins` is there:
@@ -126,7 +126,8 @@ Netrunner is a Claude Code mod: it runs inside Claude Code's own engine and reac
 
 - Usage bars based on [robonuggets/ribbon](https://github.com/robonuggets/ribbon) (MIT).
 - `netrunner-crew` is a fork of savvy-progress from [johnnyvizz/claude-kit](https://github.com/johnnyvizz/claude-kit) (MIT): its agents panel and crab drawings, with a compact crew row and the panel kept shut by default.
-- Transcript skins drawn by [skins](https://github.com/hellosverre/claude-skins) (MIT).
+- Transcript skins drawn by [skins](https://github.com/hellosverre/claude-skins) by hellosverre (MIT), included as `plugins/skins`.
+- File tree by [claude-code-filetree](https://github.com/data-goblin/claude-code-filetree) by Kurt Buhler (MIT), included as `plugins/filetree`.
 
 See [NOTICE.md](NOTICE.md). Not affiliated with Anthropic.
 

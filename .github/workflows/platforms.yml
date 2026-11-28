@@ -1,8 +1,8 @@
 name: platforms
 
-# On macOS, Linux and Windows: validate the marketplace and both plugins, run both test
-# suites, then install netrunner fresh (as a new user would) and check that it brings
-# netrunner-crew, skins and filetree with it and that all four load.
+# On macOS, Linux and Windows: validate the marketplace and all four plugins, run their
+# test suites, then install netrunner fresh (as a new user would) and check that it brings
+# netrunner-crew, skins and filetree with it from this repository and that all four load.
 
 on:
   workflow_dispatch:
@@ -37,22 +37,30 @@ jobs:
           node-version: 22
       - name: Install Claude Code 2.1.330
         run: npm install -g @anthropic-ai/claude-code@2.1.330 && claude --version
-      - name: Validate the marketplace and both plugins
+      - name: Validate the marketplace and all four plugins
         run: |
           claude plugin validate .
           claude plugin validate plugins/netrunner
           claude plugin validate plugins/netrunner-crew
+          claude plugin validate plugins/skins
+          claude plugin validate plugins/filetree
       - name: netrunner tests on this OS
         run: claude plugin test plugins/netrunner
       - name: netrunner-crew tests on this OS
         run: claude plugin test plugins/netrunner-crew
-      - name: Fresh install brings all four plugins, and all four load
+      - name: skins tests on this OS
+        run: claude plugin test plugins/skins
+      - name: filetree tests on this OS
+        run: claude plugin test plugins/filetree
+      - name: Fresh install brings all four plugins from this repository, and all four load
         env:
           CLAUDE_CONFIG_DIR: ${{ runner.temp }}/fresh-config
         run: |
           mkdir -p "$CLAUDE_CONFIG_DIR"
           claude plugin marketplace add "$GITHUB_WORKSPACE"
-          claude plugin install netrunner@netrunner --scope user
+          claude plugin install netrunner@netrunner --scope user 2>&1 | tee "$RUNNER_TEMP/install.log"
+          # Every plugin comes from this repository: the install clones nothing.
+          if grep -i "clon" "$RUNNER_TEMP/install.log"; then echo "FAIL: the install fetched code from another repository"; exit 1; fi
           claude plugin list --json > "$RUNNER_TEMP/plugins.json"
           node -e '
             const list = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
