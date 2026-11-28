@@ -43,6 +43,54 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: in a narrow band the chip, age and crabs keep their width and the waiting text is cut, not wrapped`, async ($, on) => {
+    on('classic.Stop' as never, (() => ({})) as never)
+    on('clock.now' as never, (() => ({ value: 1_800_000_000_000 })) as never)
+    on('session.usage' as never, (() => ({ value: { rateLimits: [], context: { tokens: 0, window: 0 } } })) as never)
+    on('session.model' as never, (() => ({ value: 'claude-opus-5-5' })) as never)
+    on('ui.render' as never, { component: 'AbovePrompt', plugin: '*' } as never, (() => crewRow) as never)
+
+    await (($ as unknown as { classic: { Stop: (e: unknown) => Promise<unknown> } }).classic.Stop)(stop({
+      background_tasks: [
+        { id: 'a1', type: 'subagent', status: 'running', description: 'Backend: refactor the parser' },
+        { id: 'b1', type: 'shell', status: 'running', description: 'Wait 75 seconds in the background to show WAITING' },
+        { id: 'b2', type: 'shell', status: 'running', description: 'Run the test suite' },
+      ],
+    }))
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: { ...band, bodyColumns: 80 } })
+    type P = { flexShrink?: number; minWidth?: number; wrap?: string }
+    const props = async (key: string) => ((await ui.find({ key })) as unknown as { props: P } | undefined)?.props
+    // WAITING and its age, then the crab row (with its ×N): neither shrinks.
+    expect((await props('wlead'))?.flexShrink).toBe(0)
+    expect((await props('wcrew'))?.flexShrink).toBe(0)
+    // The other waiting work takes what is left, on one line, cut with an ellipsis.
+    expect((await props('wother'))?.flexShrink).toBe(1)
+    expect((await props('wother'))?.minWidth).toBe(0)
+    // (The renderer drops a Text's key, so the Text is read through its box.)
+    const other = (await ui.find({ key: 'wother' })) as unknown as { text?: string; children?: { props?: P }[] } | undefined
+    expect(other?.children?.[0]?.props?.wrap).toBe('truncate-end')
+    expect(other?.text ?? '').toContain('+1 more')
+  })
+
+  test(`${surface}: without crabs, the waiting text is cut and its age keeps its place at the end`, async ($, on) => {
+    on('classic.Stop' as never, (() => ({})) as never)
+    on('clock.now' as never, (() => ({ value: 1_800_000_000_000 })) as never)
+    on('session.usage' as never, (() => ({ value: { rateLimits: [], context: { tokens: 0, window: 0 } } })) as never)
+    on('session.model' as never, (() => ({ value: 'claude-opus-5-5' })) as never)
+
+    await (($ as unknown as { classic: { Stop: (e: unknown) => Promise<unknown> } }).classic.Stop)(stop({
+      background_tasks: [{ id: 'b1', type: 'shell', status: 'running', description: 'Wait 75 seconds in the background to show WAITING' }],
+    }))
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: { ...band, bodyColumns: 60 } })
+    const props = async (key: string) => ((await ui.find({ key })) as unknown as { props: { flexShrink?: number } } | undefined)?.props
+    expect((await props('wlead'))?.flexShrink).toBe(0)
+    expect((await props('wage'))?.flexShrink).toBe(0)
+    const other = (await ui.find({ key: 'wother' })) as unknown as { children?: { props?: { wrap?: string } }[] } | undefined
+    expect(other?.children?.[0]?.props?.wrap).toBe('truncate-end')
+  })
+}
+
 const sweeps = async (ui: { findAll: (q: { type: string }) => Promise<{ props: { source?: unknown } }[]> }) =>
   (await ui.findAll({ type: 'Svg' })).filter(el => String(el.props.source).includes('@keyframes sw')).length
 

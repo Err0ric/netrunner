@@ -426,26 +426,37 @@ export const register: Register = (on, options) => {
           else $.clock.after(1, () => update($, split, () => true))
         }
       }
+      // In a narrow band the WAITING chip, its age and the crab row keep their width, and the
+      // waiting text gives way: it is cut to one line with an ellipsis, never wrapped under
+      // the chip or run into the crabs' ×N.
+      const fixed = (key: string, kids: RenderElement[]) => (
+        <Box key={key} flexDirection="row" alignItems="center" flexShrink={0}>
+          {kids}
+        </Box>
+      )
+      const giving = (key: string, text: string, n: number) => (
+        <Box key={key} flexDirection="row" alignItems="center" flexShrink={1} minWidth={0}>
+          <Text key="wtext" color={TEXT} wrap="truncate-end">{text}</Text>
+          {n > 0 ? <Text key="wmore" color={MUTED}>{` +${n} more`}</Text> : null}
+        </Box>
+      )
       let line
       if (crewEl) {
         beneath = null
         const other = waits.filter(w => w.kind !== 'subagent')
         line = (
           <Box key="waiting" flexDirection="row" paddingX={1} alignItems="center">
-            {chip}
-            {age}
-            {crewEl}
-            {other[0] ? <Text key="wtext" color={TEXT}>{`· ${other[0].text}`}</Text> : null}
-            {other.length > 1 ? <Text key="wmore" color={MUTED}>{` +${other.length - 1} more`}</Text> : null}
+            {fixed('wlead', [chip, age])}
+            {fixed('wcrew', [crewEl])}
+            {other[0] ? giving('wother', `· ${other[0].text}`, other.length - 1) : null}
           </Box>
         )
       } else {
         line = (
           <Box key="waiting" flexDirection="row" paddingX={1} alignItems="center">
-            {chip}
-            <Text key="wtext" color={TEXT}>{` ${first.text}`}</Text>
-            {more > 0 ? <Text key="wmore" color={MUTED}>{` +${more} more`}</Text> : null}
-            {age}
+            {fixed('wlead', [chip])}
+            {giving('wother', ` ${first.text}`, more)}
+            {fixed('wage', [age])}
           </Box>
         )
       }
