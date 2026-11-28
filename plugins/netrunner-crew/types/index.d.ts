@@ -40,6 +40,12 @@ export type AgentRun = {
   stepNote?: string
 }
 
+/**
+ * The crew row as drawn for another band to place: the running count, the SVG and its
+ * size (desktop), and the same words as text (terminal). Null while nothing runs.
+ */
+export type CrewRow = { count: number; source: string; w: number; h: number; head: string; task: string }
+
 export type Panel = {
   isCompact: boolean
   isDoneCollapsed: boolean
@@ -53,6 +59,9 @@ declare module 'claude-code' {
       agents: AgentRun[]
       panel: Panel
       now: number
+      row: CrewRow | null
     }
+    // Read only: Netrunner's own values (see drawnByNetrunner).
+    'netrunner': { split: boolean; waiting: unknown[] }
   }
 }

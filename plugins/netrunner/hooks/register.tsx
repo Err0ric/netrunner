@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
-import type { CacheFacts, Fold, WaitItem, Window } from '../types'
+import type { CacheFacts, CrewRow, Fold, WaitItem, Window } from '../types'
 import {
   BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MIN, TTL_MS, WAIT, WORD, YELLOW,
   bandPx, cardSvg, chipSvg, costOf, familyOf, fmtAge, fmtIdle, kindOf, mineModel, pillSvg, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
@@ -93,6 +93,10 @@ const TICK_MS = 30_000
 const windows = atom({ plugin: 'netrunner', key: 'windows' } as const, [] as Window[])
 const cache = atom({ plugin: 'netrunner', key: 'cache' } as const, null as CacheFacts | null)
 const fold = atom({ plugin: 'netrunner', key: 'fold' } as const, null as Fold | null)
+// Set once this band finds the app draws each mod's band on its own: netrunner-crew's row
+// then never reaches it through next(e), so it draws the row netrunner-crew publishes.
+const split = atom({ plugin: 'netrunner', key: 'split' } as const, false as boolean)
+const CREW_ROW = { plugin: 'netrunner-crew', key: 'row' } as const
 
 // WAITING: when a turn ends with work still in flight (a background shell, a background
 // agent, a monitor, a workflow, a scheduled wake-up), the session is idle but not done.
@@ -368,6 +372,27 @@ export const register: Register = (on, options) => {
     // Svg draws on desktop, mobile and VS Code; the terminal gets the text form.
     // Ask the surface, not the table: the terminal's table still lists Svg.
     const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
+    // netrunner-crew's published row, drawn here when the app does not nest the bands.
+    // ×N opens the agents panel through the crew's own /crew command.
+    const crewRowOf = (r: CrewRow): RenderElement => {
+      const open = () => {
+        $.clock.after(1, () => $.command.run({ command: 'crew' }).catch(() => undefined))
+      }
+      const button = <Button key="crew-open" label={`×${r.count}`} plain onPress={open} />
+      return Svg ? (
+        <Box key="crew" flexDirection="row" alignItems="center" gap={1} paddingX={1}>
+          <Svg key="crabs" source={r.source} alt={r.task ? `${r.head}: ${r.task}` : r.head} width={r.w} height={r.h} isInteractive />
+          {button}
+        </Box>
+      ) : (
+        <Box key="crew" flexDirection="row" gap={1} paddingX={1}>
+          <Text color={WAIT}>▣</Text>
+          <Text bold>{r.head}</Text>
+          {r.task ? <Text color={MUTED} wrap="truncate-end">· {clip(r.task, 48)}</Text> : null}
+          {button}
+        </Box>
+      )
+    }
     const list = await read($, windows)
     const now = await $.clock.now()
     const view = viewOf(await read($, cache), now)
@@ -389,15 +414,27 @@ export const register: Register = (on, options) => {
       // this line whole: WAITING and its age, then the crabs, their task and ×N, then
       // any other waiting work. The agent's task is not repeated as WAITING text.
       const crew = liftCrew(below)
+      // Some apps draw each mod's band on its own, so the crew row never reaches this band
+      // through next(e). netrunner-crew publishes its drawing as state; once this band has
+      // seen that happen (split), it draws the row here, and the crew leaves its own row
+      // out. An app that nests the bands takes the lift above, as before.
+      let crewEl: RenderElement | null = crew
+      if (!crew && below === null) {
+        const published = (await $.state.get(CREW_ROW)).value
+        if (published && published.count > 0) {
+          if (await read($, split)) crewEl = crewRowOf(published)
+          else $.clock.after(1, () => update($, split, () => true))
+        }
+      }
       let line
-      if (crew) {
+      if (crewEl) {
         beneath = null
         const other = waits.filter(w => w.kind !== 'subagent')
         line = (
           <Box key="waiting" flexDirection="row" paddingX={1} alignItems="center">
             {chip}
             {age}
-            {crew}
+            {crewEl}
             {other[0] ? <Text key="wtext" color={TEXT}>{`· ${other[0].text}`}</Text> : null}
             {other.length > 1 ? <Text key="wmore" color={MUTED}>{` +${other.length - 1} more`}</Text> : null}
           </Box>
@@ -423,7 +460,9 @@ export const register: Register = (on, options) => {
     // running: a turn in progress, work the session is WAITING on, or subagents (the crab
     // row beneath). It stops only when nothing is.
     const crewBelow = (below as { props?: { key?: string } } | null)?.props?.key === 'savvy-crew-wrap'
-    const busy = Boolean(e.props.isWorking) || (await read($, working)) || waits.length > 0 || crewBelow
+    // Where the bands are drawn apart, running subagents are read from the published row.
+    const crewApart = (await read($, split)) && ((await $.state.get(CREW_ROW)).value?.count ?? 0) > 0
+    const busy = Boolean(e.props.isWorking) || (await read($, working)) || waits.length > 0 || crewBelow || crewApart
     // The desktop band is about 8.5 CSS px a reported column (bandPx's 12 is the card's
     // scale; measured: 89 columns, a band about 750px wide). At 8 a column the line
     // stopped short of the band's right edge. A few px too wide is cropped and unseen; much

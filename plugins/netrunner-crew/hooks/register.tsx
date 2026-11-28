@@ -2,7 +2,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRun, Flow, Panel, Phase, PlannedTask } from '../types'
+import type { AgentRun, CrewRow, Flow, Panel, Phase, PlannedTask } from '../types'
 
 const flow = atom({ plugin: 'netrunner-crew', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'netrunner-crew', key: 'agents' } as const, [])
@@ -12,6 +12,11 @@ const panel = atom({ plugin: 'netrunner-crew', key: 'panel' } as const, {
   autoOpenedFor: '',
 })
 const now = atom({ plugin: 'netrunner-crew', key: 'now' } as const, 0)
+// The crew row's drawing, for a band that cannot nest this one (see publishRow).
+const row = atom({ plugin: 'netrunner-crew', key: 'row' } as const, null)
+// Netrunner's own values: whether it draws this row on its WAITING line itself, and that line's work.
+const NR_SPLIT = { plugin: 'netrunner', key: 'split' } as const
+const NR_WAITING = { plugin: 'netrunner', key: 'waiting' } as const
 
 const TOOL = 'mcp__netrunner-crew__progress'
 const STEP_TOOL = 'mcp__netrunner-crew__step'
@@ -882,6 +887,47 @@ const ctxBar = (pct: number, width: number): string => {
 
 const STATUS_GLYPH: Record<string, string> = { running: '●', done: '✓', failed: '✗', planned: '◷' }
 
+/** Width the published row is drawn at: room for five crabs, the count and a short task. */
+const ROW_W = 560
+
+/**
+ * Publishes the crew row's drawing as this plugin's state. Some apps draw each mod's band
+ * on its own instead of nesting them, so Netrunner never receives this row through next(e);
+ * it reads this instead and draws the row on its WAITING line. Written when the agents
+ * change, never while drawing (the engine refuses state writes during a draw).
+ */
+async function publishRow($: EngineInterface, list: readonly AgentRun[]): Promise<void> {
+  const running = list.filter(a => a.status === 'running')
+  let next: CrewRow | null = null
+  if (running.length > 0) {
+    const c = crewSvg(running, ROW_W)
+    const { head, task } = crewText(running)
+    next = { count: running.length, source: c.source, w: c.w, h: H, head, task }
+  }
+  const prev = await read($, row)
+  if ((prev?.source ?? null) === (next?.source ?? null) && (prev?.count ?? 0) === (next?.count ?? 0)) return
+  await update($, row, () => next)
+}
+
+/** Updates the agent list, then the published row that follows from it. */
+async function updateAgents($: EngineInterface, fn: (list: AgentRun[]) => AgentRun[]): Promise<AgentRun[]> {
+  const next = await update($, agents, fn)
+  await publishRow($, next)
+  return next
+}
+
+/**
+ * True while Netrunner draws this row on its WAITING line itself: it found the app draws
+ * each band on its own (its `split`), and the line is up. The crew's own row then stays
+ * out of the way so the crabs show once. In an app that nests the bands `split` is never
+ * set, and the row is drawn here and lifted as before.
+ */
+async function drawnByNetrunner($: EngineInterface): Promise<boolean> {
+  if ((await $.state.get(NR_SPLIT)).value !== true) return false
+  const waits = (await $.state.get(NR_WAITING)).value
+  return Array.isArray(waits) && waits.length > 0
+}
+
 // Opens the agents pane, or closes it when it is up; true when it ends up open.
 async function togglePane($: EngineInterface): Promise<boolean> {
   const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
@@ -998,7 +1044,7 @@ export const register: Register = (on, options) => {
     const prev = await read($, flow)
     if (isNewFlow(prev, input) && input.title !== undefined) {
       // A new flow starts with a clean list; agents still running stay.
-      await update($, agents, list => list.filter(a => a.status === 'running'))
+      await updateAgents($, list => list.filter(a => a.status === 'running'))
     }
     const next = await update($, flow, p => merge(p, input))
     if (next && input.tasks?.length) await autoOpen($, next.title)
@@ -1011,7 +1057,7 @@ export const register: Register = (on, options) => {
     const agentId = e.agentId
     if (!agentId) return { result: 'ignored: only subagents report steps' }
     let matched = false
-    await update($, agents, list =>
+    await updateAgents($, list =>
       list.map(a => {
         if (a.agentId !== agentId) return a
         matched = true
@@ -1045,7 +1091,7 @@ export const register: Register = (on, options) => {
     if (started.deny !== undefined) return started
 
     const at = await $.clock.now()
-    await update($, agents, list => {
+    await updateAgents($, list => {
       const round = 1 + list.filter(a => norm(a.description) === norm(e.description) && e.description).length
       const run: AgentRun = {
         id: started.agentId ?? e.tool_use_id,
@@ -1082,7 +1128,7 @@ export const register: Register = (on, options) => {
     if (!agentId || !usage) return result
 
     const model = usage.model || e.model
-    await update($, agents, list =>
+    await updateAgents($, list =>
       list.map((a): AgentRun =>
         a.agentId !== agentId
           ? a
@@ -1116,7 +1162,7 @@ export const register: Register = (on, options) => {
     const agentId = e.agentId
     if (agentId) {
       const at = await $.clock.now()
-      await update($, agents, list =>
+      await updateAgents($, list =>
         list.map((a): AgentRun => {
           if (a.agentId !== agentId) return a
           // A run whose steps went unseen still gets the turn's own sum.
@@ -1327,6 +1373,7 @@ export const register: Register = (on, options) => {
       // No flow: show plain subagents as the compact crew row while any run.
       const running = (await read($, agents)).filter(a => a.status === 'running')
       if (running.length === 0) return next(e)
+      if (await drawnByNetrunner($)) return next(e)
       const drawnC = await Promise.resolve(next(e)).catch(() => null)
       const belowC = drawnC && typeof drawnC === 'object' && (drawnC as { type?: string }).type !== 'engine' ? drawnC : null
       const uiC = $.ui.resolve(e)
