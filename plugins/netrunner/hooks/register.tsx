@@ -397,9 +397,18 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     const view = viewOf(await read($, cache), now)
 
+    const columns = e.props.bodyColumns ?? e.viewport?.columns ?? 100
+    const kind = kindOf(columns)
+
     // Its own row, under the usage and cache, only while something is in flight.
     const waits = await read($, waiting)
     let waitRow = null
+    // On a wide band with room to spare, WAITING and its age move up onto the usage row,
+    // between the usage and the cache, and the line beneath is left to what is running.
+    // About 36 columns a usage window (name, bar, percent, reset), 18 for WAITING and its
+    // age, and 20 for the cache and the fold; short of that, WAITING stays on its line.
+    const topFits = kind === 'wide' && list.length > 0 && columns >= 38 + 36 * list.length
+    let waitTop: RenderElement | null = null
     const first = waits[0]
     if (first) {
       const oldest = Math.min(...waits.map(w => w.since))
@@ -440,19 +449,32 @@ export const register: Register = (on, options) => {
           {kids}
         </Box>
       )
+      // Only the text gives way: "+N more" keeps its width, so it never wraps onto two lines.
       const giving = (key: string, text: string, n: number) => (
         <Box key={key} flexDirection="row" alignItems="center" flexShrink={1} minWidth={0}>
           <Text key="wtext" color={TEXT} wrap="truncate-end">{text}</Text>
-          {n > 0 ? <Text key="wmore" color={MUTED}>{` +${n} more`}</Text> : null}
+          {n > 0 ? (
+            <Box key="wmore" flexShrink={0}>
+              <Text color={MUTED}>{` +${n} more`}</Text>
+            </Box>
+          ) : null}
         </Box>
       )
+      if (topFits) {
+        waitTop = (
+          <Box key="wlead" flexDirection="row" alignItems="center" flexShrink={0} marginRight={1}>
+            {chip}
+            {age}
+          </Box>
+        )
+      }
       let line
       if (crewEl) {
         beneath = null
         const other = waits.filter(w => w.kind !== 'subagent')
         line = (
           <Box key="waiting" flexDirection="row" paddingX={1} alignItems="center">
-            {fixed('wlead', [chip, age])}
+            {waitTop ? null : fixed('wlead', [chip, age])}
             {fixed('wcrew', [crewEl])}
             {other[0] ? giving('wother', `· ${other[0].text}`, other.length - 1) : null}
             {crewOpen ? <Box key="wgrow" flexGrow={1} /> : null}
@@ -462,9 +484,9 @@ export const register: Register = (on, options) => {
       } else {
         line = (
           <Box key="waiting" flexDirection="row" paddingX={1} alignItems="center">
-            {fixed('wlead', [chip])}
-            {giving('wother', ` ${first.text}`, more)}
-            {fixed('wage', [age])}
+            {waitTop ? null : fixed('wlead', [chip])}
+            {giving('wother', waitTop ? first.text : ` ${first.text}`, more)}
+            {waitTop ? null : fixed('wage', [age])}
           </Box>
         )
       }
@@ -511,8 +533,6 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const columns = e.props.bodyColumns ?? e.viewport?.columns ?? 100
-    const kind = kindOf(columns)
     const isWide = kind === 'wide'
     const cells = kind === 'tight' ? TIGHT_CELLS : CELLS
     const pillW = kind === 'tight' ? PILL_W_TIGHT : PILL_W
@@ -653,6 +673,7 @@ export const register: Register = (on, options) => {
         <Box key="row" flexDirection="row" paddingX={1} alignItems="center">
           {label}
           {usage}
+          {waitTop}
           {grow}
           {open ? null : (
             <Box key="inline" flexDirection="row" flexShrink={0} marginRight={1} alignItems="center">

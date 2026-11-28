@@ -47,22 +47,55 @@ for (const surface of ['terminal', 'desktop'] as const) {
     })
   }
 
-  test(`${surface}: where bands are drawn apart, ×N sits at the WAITING line's right edge`, async ($, on) => {
+  const running = (crabs: boolean) => stop({
+    background_tasks: [
+      { id: 'b1', type: 'shell', status: 'running', description: 'Demo timer' },
+      { id: 'b2', type: 'shell', status: 'running', description: 'Run backend lint' },
+      { id: 'b3', type: 'shell', status: 'running', description: 'Run the test suite' },
+      ...(crabs ? [{ id: 'a1', type: 'subagent', status: 'running', description: 'Write the docs' }] : []),
+    ],
+  })
+  const drawn = async ($: any, on: any, cols: number, crabs: boolean) => {
     const clock = mock.clock(on, { now: NOW })
-    await engine($, on, surface, true)
-    await $.classic.Stop(stop({
-      background_tasks: [
-        { id: 'b1', type: 'shell', status: 'running', description: 'Demo timer' },
-        { id: 'a1', type: 'subagent', status: 'running', description: 'Write the docs' },
-      ],
-    }))
-    await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band(140) })
+    await engine($, on, surface, crabs)
+    await $.classic.Stop(running(crabs))
+    await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band(cols) })
     await clock.advance(5)
-    const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band(140) })
+    return $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band(cols) })
+  }
+
+  test(`${surface}: on a wide band, WAITING and its age move up between the usage and the cache`, async ($, on) => {
+    const ui = await drawn($, on, 140, true)
+    const top = keysOf(await ui.find({ key: 'row' }))
+    expect(top.indexOf('wlead')).toBe(top.indexOf('w-1') + 1)
+    expect(top.indexOf('grow')).toBe(top.indexOf('wlead') + 1)
+    expect(String((await ui.find({ key: 'wlead' }) as unknown as { text?: string })?.text ?? '')).toContain('<1m')
+    // The line beneath is left to what is running: the crabs, the other work, then ×N at the edge.
     const line = await ui.find({ key: 'waiting' })
-    expect(keysOf(line)).toEqual(['wlead', 'wcrew', 'wother', 'wgrow', 'wopen'])
-    // The crabs no longer carry ×N; it still opens the agents panel from the edge.
+    expect(keysOf(line)).toEqual(['wcrew', 'wother', 'wgrow', 'wopen'])
     expect(holds(await ui.find({ key: 'crew' }), 'crew-open')).toBe(false)
     expect((await ui.find({ key: 'crew-open' }))?.props.label).toBe('×2')
+  })
+
+  test(`${surface}: on a wide band without crabs, the line beneath holds only the waiting work`, async ($, on) => {
+    const ui = await drawn($, on, 140, false)
+    expect(keysOf(await ui.find({ key: 'row' }))).toContain('wlead')
+    expect(keysOf(await ui.find({ key: 'waiting' }))).toEqual(['wother'])
+  })
+
+  test(`${surface}: short of room on the usage row, WAITING stays on its own line`, async ($, on) => {
+    // Two usage windows need about 110 columns with WAITING beside them.
+    const ui = await drawn($, on, 90, true)
+    expect(keysOf(await ui.find({ key: 'row' }))).not.toContain('wlead')
+    expect(keysOf(await ui.find({ key: 'waiting' }))).toEqual(['wlead', 'wcrew', 'wother', 'wgrow', 'wopen'])
+  })
+
+  test(`${surface}: "+N more" keeps its width, so only the waiting text is cut`, async ($, on) => {
+    const ui = await drawn($, on, 140, false)
+    const other = (await ui.find({ key: 'wother' })) as unknown as { text?: string; children?: { props?: { key?: string; flexShrink?: number; wrap?: string } }[] }
+    expect(other.children?.[0]?.props?.wrap).toBe('truncate-end')
+    expect(other.children?.[1]?.props?.key).toBe('wmore')
+    expect(other.children?.[1]?.props?.flexShrink).toBe(0)
+    expect(other.text ?? '').toContain('+2 more')
   })
 }
