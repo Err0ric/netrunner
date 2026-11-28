@@ -15,8 +15,13 @@ export type Fold = { mode: 'warm' | 'cold'; open: boolean }
 /** `kind`: the task's type ('shell', 'subagent', 'monitor', 'workflow', 'cron'); absent in lists saved before it existed. */
 export type WaitItem = { id: string; text: string; since: number; kind?: string }
 
+/** netrunner-crew's published crab row (its `row` state): the count, the SVG and its size, and the words. */
+export type CrewRow = { count: number; source: string; w: number; h: number; head: string; task: string }
+
 declare module 'claude-code' {
   interface PluginState {
-    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; working: boolean }
+    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; working: boolean; split: boolean }
+    // Read only: netrunner-crew's published row.
+    'netrunner-crew': { row: CrewRow | null }
   }
 }

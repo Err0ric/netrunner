@@ -59,3 +59,41 @@ for (const cols of [60, 75, 100, 160] as const) {
     if (source.includes('Backend')) expect(source.includes('accounts page') || source.includes('…')).toBe(true)
   })
 }
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: the crew row is published as state, and left out while Netrunner draws it`, async ($, on) => {
+    mock.clock(on)
+    on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }) as never)
+    const rows: unknown[] = []
+    on('state.set' as never, ((_$: unknown, e: { plugin: string; key: string; value: unknown }, next: (e: unknown) => unknown) => {
+      if (e.plugin === 'netrunner-crew' && e.key === 'row') rows.push(e.value)
+      return next(e)
+    }) as never)
+
+    // Netrunner's values, as it would hold them: its WAITING line is up; split is set below.
+    let isSplit = false
+    on('state.get' as never, ((_$: unknown, e: { plugin: string; key: string }, next: (e: unknown) => unknown) => {
+      if (e.plugin === 'netrunner' && e.key === 'split') return { value: { value: isSplit, version: 1 } }
+      if (e.plugin === 'netrunner' && e.key === 'waiting') return { value: { value: [{ id: 'b1', text: 'Demo timer', since: 0 }], version: 1 } }
+      return next(e)
+    }) as never)
+
+    await $.agent.spawn({ tool_use_id: 't1', prompt: 'p', description: 'Write the docs', subagentType: 'general-purpose', provider: 'engine', parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+
+    // Published once, with the count and the words a band beside it needs.
+    const last = rows.at(-1) as { count: number; head: string; task: string; source: string } | undefined
+    expect(last?.count).toBe(1)
+    expect(last?.head).toBe('1 agent running')
+    expect(last?.task).toBe('Write the docs')
+    expect(last?.source).toContain('Write the docs')
+
+    // Not split (an app that nests the bands): the row draws as before, for Netrunner to lift.
+    let ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-crew' })).toBeDefined()
+
+    // Netrunner has found the bands drawn apart: the crew's own row steps aside.
+    isSplit = true
+    ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-crew' })).toBeUndefined()
+  })
+}
