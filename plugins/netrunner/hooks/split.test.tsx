@@ -53,6 +53,44 @@ for (const surface of ['terminal', 'desktop'] as const) {
     if (surface === 'terminal') expect((line?.text ?? '').split('Write the docs').length - 1).toBe(1)
   })
 
+  test(`${surface}: a split set by mistake clears once the crew row nests beneath the band`, async ($, on) => {
+    on('classic.Stop' as never, (() => ({})) as never)
+    const clock = mock.clock(on, { now: 1_800_000_000_000 })
+    on('session.usage' as never, (() => ({ value: { rateLimits: [], context: { tokens: 0, window: 0 } } })) as never)
+    on('session.model' as never, (() => ({ value: 'claude-opus-5-5' })) as never)
+    on('state.get' as never, ((_$: unknown, e: { plugin: string; key: string }, next: (e: unknown) => unknown) =>
+      e.plugin === 'netrunner-crew' && e.key === 'row' ? { value: { value: ROW, version: 1 } } : next(e)) as never)
+    // The crew's nested row, as it reaches this band through next(e) on an app that nests.
+    const crewRow = {
+      type: 'Box',
+      props: { key: 'savvy-crew-wrap', flexDirection: 'column' },
+      children: [{ type: 'Box', props: { key: 'savvy-crew', flexDirection: 'row' }, children: [{ type: 'Text', children: ['2 agents running'] }] }],
+    }
+    let nest = false
+    on('ui.render' as never, { component: 'AbovePrompt', plugin: '*' } as never,
+      ((_$: unknown, e: unknown, next: (e: unknown) => unknown) => (nest ? crewRow : next(e))) as never)
+    const mount = () => $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+
+    await (($ as unknown as { classic: { Stop: (e: unknown) => Promise<unknown> } }).classic.Stop)(stop({
+      background_tasks: [
+        { id: 'b1', type: 'shell', status: 'running', description: 'Demo timer' },
+        { id: 'a1', type: 'subagent', status: 'running', description: 'Write the docs' },
+      ],
+    }))
+
+    // A draw that sees the published row with nothing nested sets split...
+    await mount()
+    await clock.advance(5)
+    expect(await (await mount()).find({ key: 'crew' })).toBeDefined()
+    // ...then the crew row nests beneath the band: this app nests after all, so split is dropped.
+    nest = true
+    await mount()
+    await clock.advance(5)
+    // With split gone, a lone draw that sees the published row again does not draw it.
+    nest = false
+    expect(await (await mount()).find({ key: 'crew' })).toBeUndefined()
+  })
+
   test(`${surface}: with nothing running in the crew, no crew row is drawn`, async ($, on) => {
     on('classic.Stop' as never, (() => ({})) as never)
     const clock = mock.clock(on, { now: 1_800_000_000_000 })

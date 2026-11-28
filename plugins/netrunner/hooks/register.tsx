@@ -460,6 +460,11 @@ export const register: Register = (on, options) => {
     // running: a turn in progress, work the session is WAITING on, or subagents (the crab
     // row beneath). It stops only when nothing is.
     const crewBelow = (below as { props?: { key?: string } } | null)?.props?.key === 'savvy-crew-wrap'
+    // The crew's row nested beneath this band means the app nests the bands after all, so a
+    // `split` set by mistake is dropped: a draw can land between netrunner-crew updating its
+    // agents and its published row, and see the row while nothing nests. An app that draws
+    // the bands apart never nests the row, so this never clears a real split.
+    if (crewBelow && (await read($, split))) $.clock.after(1, () => update($, split, () => false))
     // Where the bands are drawn apart, running subagents are read from the published row.
     const crewApart = (await read($, split)) && ((await $.state.get(CREW_ROW)).value?.count ?? 0) > 0
     const busy = Boolean(e.props.isWorking) || (await read($, working)) || waits.length > 0 || crewBelow || crewApart
