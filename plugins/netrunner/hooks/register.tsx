@@ -372,26 +372,26 @@ export const register: Register = (on, options) => {
     // Svg draws on desktop, mobile and VS Code; the terminal gets the text form.
     // Ask the surface, not the table: the terminal's table still lists Svg.
     const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
-    // netrunner-crew's published row, drawn here when the app does not nest the bands.
+    // netrunner-crew's published row, drawn here when the app does not nest the bands:
+    // the crabs, and apart from them ×N, which the WAITING line puts at its right edge.
     // ×N opens the agents panel through the crew's own /crew command.
-    const crewRowOf = (r: CrewRow): RenderElement => {
-      const open = () => {
+    const crewRowOf = (r: CrewRow): { crabs: RenderElement; open: RenderElement } => {
+      const run = () => {
         $.clock.after(1, () => $.command.run({ command: 'crew' }).catch(() => undefined))
       }
-      const button = <Button key="crew-open" label={`×${r.count}`} plain onPress={open} />
-      return Svg ? (
+      const open = <Button key="crew-open" label={`×${r.count}`} plain onPress={run} />
+      const crabs = Svg ? (
         <Box key="crew" flexDirection="row" alignItems="center" gap={1} paddingX={1}>
           <Svg key="crabs" source={r.source} alt={r.task ? `${r.head}: ${r.task}` : r.head} width={r.w} height={r.h} isInteractive />
-          {button}
         </Box>
       ) : (
         <Box key="crew" flexDirection="row" gap={1} paddingX={1}>
           <Text color={WAIT}>▣</Text>
           <Text bold>{r.head}</Text>
           {r.task ? <Text color={MUTED} wrap="truncate-end">· {clip(r.task, 48)}</Text> : null}
-          {button}
         </Box>
       )
+      return { crabs, open }
     }
     const list = await read($, windows)
     const now = await $.clock.now()
@@ -419,11 +419,17 @@ export const register: Register = (on, options) => {
       // seen that happen (split), it draws the row here, and the crew leaves its own row
       // out. An app that nests the bands takes the lift above, as before.
       let crewEl: RenderElement | null = crew
+      // ×N on its own, at the line's right edge: only for the row drawn here. A lifted row
+      // keeps its ×N inside it, moved whole so its button still presses.
+      let crewOpen: RenderElement | null = null
       if (!crew && below === null) {
         const published = (await $.state.get(CREW_ROW)).value
         if (published && published.count > 0) {
-          if (await read($, split)) crewEl = crewRowOf(published)
-          else $.clock.after(1, () => update($, split, () => true))
+          if (await read($, split)) {
+            const drawn = crewRowOf(published)
+            crewEl = drawn.crabs
+            crewOpen = drawn.open
+          } else $.clock.after(1, () => update($, split, () => true))
         }
       }
       // In a narrow band the WAITING chip, its age and the crab row keep their width, and the
@@ -449,6 +455,8 @@ export const register: Register = (on, options) => {
             {fixed('wlead', [chip, age])}
             {fixed('wcrew', [crewEl])}
             {other[0] ? giving('wother', `· ${other[0].text}`, other.length - 1) : null}
+            {crewOpen ? <Box key="wgrow" flexGrow={1} /> : null}
+            {crewOpen ? fixed('wopen', [crewOpen]) : null}
           </Box>
         )
       } else {
@@ -645,13 +653,13 @@ export const register: Register = (on, options) => {
         <Box key="row" flexDirection="row" paddingX={1} alignItems="center">
           {label}
           {usage}
+          {grow}
           {open ? null : (
-            <Box key="inline" flexDirection="row" flexShrink={0} marginRight={2} alignItems="center">
+            <Box key="inline" flexDirection="row" flexShrink={0} marginRight={1} alignItems="center">
               {badge}
               {summary}
             </Box>
           )}
-          {grow}
           {button}
         </Box>
       )
@@ -661,8 +669,9 @@ export const register: Register = (on, options) => {
         <Box key="row" flexDirection="row" paddingX={1}>
           {label}
           {usage}
+          {grow}
           {open ? null : (
-            <Box key="block" flexDirection="column" flexShrink={0} marginRight={2}>
+            <Box key="block" flexDirection="column" flexShrink={0} marginRight={1}>
               <Box flexDirection="row" alignItems="center">{badge}</Box>
               <Text color={hue} bold>{cold ? `${view.idle} idle` : `${Math.max(0, TTL_MIN - view.idleMin)}m left`}</Text>
               {mine ? (
@@ -673,7 +682,6 @@ export const register: Register = (on, options) => {
               ) : null}
             </Box>
           )}
-          {grow}
           {button}
         </Box>
       )
