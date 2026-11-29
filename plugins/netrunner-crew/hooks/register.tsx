@@ -685,6 +685,25 @@ const costumeOf = (type: string): string => {
 
 const CRAB_SCALE = 1.1
 
+// The terminal's crabs: text, one face per look, in the look's color. The claws snap
+// open and shut once a second (the clock tick that runs while agents do), each crab a
+// step apart from the next, so the row walks. Single-width characters only, so every
+// terminal gives a crab the same 7 columns.
+const TEXT_FACE: Record<string, string> = {
+  hoodie: '°_°',
+  mohawk: '>_<',
+  radio: 'o.o',
+  solder: '^_^',
+  cap: '-_-',
+  recon: 'ʘ_ʘ',
+}
+const TEXT_CRAB_MAX = 3
+const textCrab = (type: string, step: number): { text: string; color: string } => {
+  const look = lookOf(costumeOf(type))
+  const face = TEXT_FACE[look] ?? '°_°'
+  return { text: step % 2 === 0 ? `V(${face})V` : `v(${face})v`, color: LOOK_COLOR[look] || CLAY }
+}
+
 // Body and props nest inside `bd` so a prop rides the bob and adds its own motion;
 // legs stay outside it and step on their own. `mirror` flips the crab inside its
 // own box (x .. x + CRAB_BOX * scale) so it faces left.
@@ -1402,10 +1421,22 @@ export const register: Register = (on, options) => {
         )
       }
       const { head, task } = crewText(running)
+      // Reading the tick redraws the row each second, so the crabs walk.
+      const step = Math.floor((await read($, now)) / 1000)
+      const shown = running.slice(0, (e.props.bodyColumns || 100) >= 70 ? TEXT_CRAB_MAX : 1)
       return (
         <BoxC key="savvy-crew-wrap" flexDirection="column">
           <BoxC key="savvy-crew" flexDirection="row" gap={1} paddingX={1}>
-            <TextC color={CLAY}>▣</TextC>
+            <BoxC key="savvy-text-crabs" flexDirection="row" gap={1} flexShrink={0}>
+              {shown.map((a, i) => {
+                const c = textCrab(a.type, step + i)
+                return (
+                  <TextC key={a.id} color={c.color}>
+                    {c.text}
+                  </TextC>
+                )
+              })}
+            </BoxC>
             <TextC bold>{head}</TextC>
             {task ? <TextC dimColor wrap="truncate-end">· {clip(task, 48)}</TextC> : null}
             {open}

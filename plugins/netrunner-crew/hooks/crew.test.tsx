@@ -125,3 +125,44 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }
   })
 }
+
+// The terminal has no Svg: its crew row draws text crabs, a face per look in the look's color,
+// whose claws snap each second so the row walks. The desktop keeps its drawn crabs.
+test('terminal: text crabs walk in the crew row', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  let n = 0
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `a${++n}` }) as never)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('env.get', () => ({ value: undefined }) as never)
+  on('tool.register', () => ({ value: undefined }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.start', (_$, e) => ({ cwd: '/tmp', ...(e as object) }) as never)
+  await $.session.start({ source: 'startup', cwd: '/tmp' } as never)
+  for (const [i, type] of ['Explore', 'savvy-flow:savvy-heavy', 'general-purpose', 'Plan'].entries()) {
+    await $.agent.spawn({ tool_use_id: `t${i}`, prompt: 'p', description: `Task ${i}`, subagentType: type, provider: 'engine', parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+  }
+  const crabs = async (cols = 100) => {
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'AbovePrompt', props: { ...band, bodyColumns: cols } })
+    const box = await ui.find({ key: 'savvy-text-crabs' })
+    expect(box).toBeDefined()
+    expect(await ui.find({ text: /▣/ })).toBeUndefined()
+    const texts = (await ui.findAll({ type: 'Text' })).map(t => String((t as { text?: string }).text ?? ''))
+    return texts.filter(s => /^[Vv]\(.{3}\)[Vv]$/.test(s))
+  }
+
+  // Three of the four running, each 7 columns: Explore is the recon crab, the next a step behind.
+  const first = await crabs()
+  expect(first).toHaveLength(3)
+  expect(first[0]).toBe('V(ʘ_ʘ)V')
+  expect(first[1]?.startsWith('v(')).toBe(true)
+  for (const c of first) expect([...c]).toHaveLength(7)
+
+  // A second later every claw has flipped.
+  await clock.advance(1000)
+  const next = await crabs()
+  expect(next[0]).toBe('v(ʘ_ʘ)v')
+  expect(next[1]?.startsWith('V(')).toBe(true)
+
+  // A narrow terminal keeps one crab.
+  expect(await crabs(60)).toHaveLength(1)
+})
