@@ -1,6 +1,6 @@
 {
   "name": "netrunner-crew",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Netrunner crew: walking hacker crabs for your running subagents, a one-line crew row above the prompt (it joins the Netrunner WAITING line), a progress bar for /savvy-flow, and an agents panel (/crew). A fork of savvy-progress by johnnyvizz (MIT).",
   "author": {
     "name": "Err0ric",

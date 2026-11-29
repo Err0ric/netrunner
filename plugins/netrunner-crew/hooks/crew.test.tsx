@@ -97,3 +97,31 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await ui.find({ key: 'savvy-crew' })).toBeUndefined()
   })
 }
+
+// A finished flow's bar (a demo or an earlier /savvy-flow) used to hold the crew row's place in the
+// terminal while new subagents ran. There it now steps aside; the desktop draws exactly as before.
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: a finished flow and running subagents`, async ($, on) => {
+    mock.clock(on)
+    on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }) as never)
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    const PROGRESS = 'mcp__netrunner-crew__progress'
+    await $.tool.call({ tool: PROGRESS, title: 'Plugin demo', total: 3, done: 3 } as never)
+    await $.tool.call({ tool: PROGRESS, finished: true } as never)
+
+    // Nothing running: the finished bar shows, with its ✕, on both surfaces.
+    let ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-dismiss' })).toBeDefined()
+
+    await $.agent.spawn({ tool_use_id: 't1', prompt: 'p', description: 'Summarize the docs', subagentType: 'Explore', provider: 'engine', parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+    ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    if (surface === 'terminal') {
+      expect(await ui.find({ key: 'savvy-dismiss' })).toBeUndefined()
+      expect(await ui.find({ key: 'savvy-crew' })).toBeDefined()
+      expect(await ui.find({ text: /1 agent running/ })).toBeDefined()
+    } else {
+      expect(await ui.find({ key: 'savvy-dismiss' })).toBeDefined()
+      expect(await ui.find({ key: 'savvy-crew' })).toBeUndefined()
+    }
+  })
+}

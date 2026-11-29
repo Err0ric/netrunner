@@ -1367,8 +1367,14 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const f = await read($, flow)
+    const saved = await read($, flow)
     if (e.props.hasSurvey) return next(e)
+    // Terminal only: a finished flow's bar makes way for the crew row while subagents run,
+    // and comes back (until ✕) when they are done. The desktop keeps drawing as before.
+    const f =
+      e.surface === 'terminal' && saved?.isFinished && (await read($, agents)).some(a => a.status === 'running')
+        ? null
+        : saved
     if (f === null) {
       // No flow: show plain subagents as the compact crew row while any run.
       const running = (await read($, agents)).filter(a => a.status === 'running')
