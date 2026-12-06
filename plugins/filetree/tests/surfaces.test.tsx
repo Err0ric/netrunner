@@ -55,6 +55,8 @@ type World = {
   linkTo?: Record<string, string>
   loops?: string[]
   noCd?: boolean
+  /** Netrunner: `git worktree list --porcelain` output. */
+  worktrees?: string
 }
 type Ran = string[][]
 const HERDR_SPLIT = '{"id":"cli:pane:split","result":{"pane":{"agent_status":"unknown","cwd":"/home/k/proj","focused":false,"pane_id":"w1:p37","parent_pane_id":"w1:p35","tab_id":"w1:tV","workspace_id":"w1"},"type":"pane_info"}}'
@@ -184,6 +186,7 @@ function world(on: On, w: World, ran: Ran) {
     if (argv[0] === 'sh') return ok('missing\n')
     if (argv[0] === 'git') {
       const verb = argv.slice(4).find(a => !a.startsWith('-'))
+      if (verb === 'worktree') return ok(w.worktrees ?? '')
       if (verb === 'diff-tree') return ok((w.diffTree ?? []).join('\0'))
       if (verb === 'hash-object') return ok('4b825dc642cb6eb9a060e54bf8d69288fbee4904\n')
       if (verb === 'rev-parse' && argv.includes('--verify') && w.unborn) return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -6093,3 +6096,88 @@ for (const [theme, folder] of [['dark', 'ansi256(12)'], ['light', 'ansi256(4)']]
     await ui.unmount()
   })
 }
+
+// Netrunner: activity in another git worktree of the repository shows in the tree.
+const porcelain = (paths: string[]) => paths.map(p => `worktree ${p}\nHEAD 0000000000000000000000000000000000000000\ndetached\n`).join('\n')
+
+async function worktreeTree($: Engine, on: On, extra: Partial<World> = {}) {
+  const ran: Ran = []
+  const root = '/home/k/proj'
+  const clock = world(on, {
+    os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root,
+    dirs: { [root]: [['src', 'dir'], ['README.md', 'file']], [`${root}/src`]: [['a.ts', 'file'], ['b.ts', 'file']] },
+    status: '## main\0', numstat: '',
+    worktrees: porcelain([root, '/home/k/proj-b', `${root}/.claude/worktrees/agent-1`]),
+    ...extra,
+  }, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  await clock.settle()
+  return { ran, root, clock, ui }
+}
+
+test('worktrees: a read in a sibling worktree shimmers the same file in the tree', { timeoutMs: 20_000 }, async ($, on) => {
+  const { clock, ui } = await worktreeTree($, on)
+  await $.tool.call({ tool: 'Read', file_path: '/home/k/proj-b/src/a.ts' })
+  await clock.settle()
+  expect(await texts(ui)).toContain(shimmer('a.ts', 'purple'))
+  await ui.unmount()
+})
+
+test('worktrees: an edit in a nested agent worktree shimmers the file, not the hidden folder', { timeoutMs: 20_000 }, async ($, on) => {
+  const { root, clock, ui } = await worktreeTree($, on)
+  await $.tool.call({ tool: 'Edit', file_path: `${root}/.claude/worktrees/agent-1/src/b.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  const shown = await texts(ui)
+  expect(shown).toContain(shimmer('b.ts', 'orange'))
+  expect(shown).not.toContain('agent-1')
+  await ui.unmount()
+})
+
+test('worktrees: a file that exists only in the other worktree shimmers its folder', { timeoutMs: 20_000 }, async ($, on) => {
+  const { clock, ui } = await worktreeTree($, on)
+  await $.tool.call({ tool: 'Write', file_path: '/home/k/proj-b/src/new.ts', content: 'x' })
+  await clock.settle()
+  const shown = await texts(ui)
+  expect(shown).toContain(shimmer('src', 'orange'))
+  expect(shown).not.toContain('new.ts')
+  await ui.unmount()
+})
+
+test('worktrees: a shell write in a sibling worktree shimmers the file', { timeoutMs: 20_000 }, async ($, on) => {
+  const { ran, clock, ui } = await worktreeTree($, on, { find: '/home/k/proj-b/src/a.ts\0' })
+  await $.tool.call({ tool: 'Bash', command: 'cd /home/k/proj-b && echo x >> src/a.ts' })
+  await clock.settle()
+  expect(ran.some(a => a[0] === 'find' && a.includes('/home/k/proj-b'))).toBe(true)
+  expect(await texts(ui)).toContain(shimmer('a.ts', 'orange'))
+  await ui.unmount()
+})
+
+test('worktrees: a read-only shell command never scans another worktree', { timeoutMs: 20_000 }, async ($, on) => {
+  const { ran, clock, ui } = await worktreeTree($, on)
+  await $.tool.call({ tool: 'Bash', command: 'cd /home/k/proj-b && git status' })
+  await clock.settle()
+  expect(ran.some(a => a[0] === 'find' && a.includes('/home/k/proj-b'))).toBe(false)
+  await ui.unmount()
+})
+
+test('worktrees: with a single worktree, activity outside the tree stays out as before', { timeoutMs: 20_000 }, async ($, on) => {
+  const { clock, ui } = await worktreeTree($, on, { worktrees: porcelain(['/home/k/proj']) })
+  await $.tool.call({ tool: 'Read', file_path: '/home/k/proj-b/src/a.ts' })
+  await $.tool.call({ tool: 'Edit', file_path: '/home/k/proj-b/src/b.ts', old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  const shown = await texts(ui)
+  expect(shown).not.toContain('"sh":"purple"')
+  expect(shown).not.toContain('"sh":"orange"')
+  await ui.unmount()
+})
+
+test('worktrees: outside a git repository nothing asks git for worktrees', { timeoutMs: 20_000 }, async ($, on) => {
+  const { ran, clock, ui } = await worktreeTree($, on, { top: '' })
+  await $.tool.call({ tool: 'Read', file_path: '/home/k/proj/src/a.ts' })
+  await clock.settle()
+  expect(ran.some(a => a[0] === 'git' && a.includes('worktree'))).toBe(false)
+  expect(await texts(ui)).toContain(shimmer('a.ts', 'purple'))
+  await ui.unmount()
+})
