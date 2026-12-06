@@ -89,7 +89,14 @@ export function refreshGit($: EngineInterface): Promise<void> {
 }
 
 export type Pending = { actions: GitAction[]; ids: number[]; command: string; head: string }
-export type Job = { actions: GitAction[]; since: Since; initRepo: boolean; readOnly: boolean }
+export type Job = {
+  actions: GitAction[]
+  since: Since
+  initRepo: boolean
+  readOnly: boolean
+  /** Netrunner: where a shell command worked (its folder and the paths it names), to find writes in other worktrees. */
+  places?: string[]
+}
 export type Background = { p: Pending | null; job: Job; reads: string[] }
 type GitOperation = { commit?: { sha: string }; push: boolean; branch?: { action: string }; pr?: { action: string } }
 type Outcome = { state: 'done' | 'failed'; label: string; detail: string }

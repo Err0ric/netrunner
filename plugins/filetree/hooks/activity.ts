@@ -7,13 +7,14 @@ import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
 import { exists } from './util'
 import { staleSizes } from './sizes'
-import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
+import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs, type Since } from './listing'
 import { followCwd } from './root'
 import { anchorAt } from './select'
 import { SEARCH_REVEAL_LIMIT } from './search'
 import { staleGrep } from './grep'
 import { rowsOf } from './order'
 import { markStale } from './scans'
+import { intoTree, mapToTree, worktreesNamed, worktreesOf } from './worktrees'
 
 const FLASH_MS = 2700
 const NO_REPO_DEPTH = 4
@@ -82,7 +83,7 @@ async function flash($: EngineInterface, tones: Record<string, string>): Promise
 }
 
 async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
-  const reads = vcs.queuedReads
+  const reads = await intoTree($, vcs.queuedReads)
   vcs.queuedReads = []
   if (jobs.some(j => !j.readOnly)) staleGrep($)
   if (await followCwd($)) return
@@ -108,6 +109,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
     const found = fresh.top
       ? await changedInRepo($, t.root, since, before, fresh.ignored)
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
+    if (fresh.top && since.os !== 'win32') found.hits.push(...(await writesElsewhere($, t.root, since, writers.flatMap(j => j.places ?? []))))
     const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)
@@ -183,7 +185,8 @@ export async function touched($: EngineInterface, paths: string[], tone: string,
   if (await followCwd($)) return
   const t = await get($)
   if (!t.root) return
-  const within = paths.map(posix).filter(p => inside(t.root, p) && !isIgnored(t.root, p)).slice(0, SEARCH_REVEAL_LIMIT)
+  paths = await intoTree($, paths.map(posix))
+  const within = paths.filter(p => inside(t.root, p) && !isIgnored(t.root, p)).slice(0, SEARCH_REVEAL_LIMIT)
   if (within.length === 0) return
   if (tone !== 'purple') {
     tree.searchIndex = null
@@ -271,4 +274,25 @@ async function autoCollapse($: EngineInterface): Promise<void> {
     const to = hidden ? (top.find(d => inside(d, cur.cursor)) ?? cur.cursor) : cur.cursor
     return { expanded: keep, cursor: to, selected: hidden ? to : cur.selected }
   })
+}
+
+// Files a shell command changed in another worktree of this repository, as the
+// paths they show at in the tree. Empty unless the command worked in one.
+async function writesElsewhere($: EngineInterface, root: string, since: Since, places: string[]): Promise<string[]> {
+  try {
+    const away = await worktreesNamed($, places)
+    if (away.length === 0) return []
+    const list = await worktreesOf($, root)
+    const out: string[] = []
+    for (const w of away) {
+      const changed = (await changedSince($, w, since, 0)).slice(0, FIND_LIMIT)
+      for (const p of changed) {
+        const m = mapToTree(p, root, list)
+        if (m !== null) out.push(m)
+      }
+    }
+    return await intoTree($, [...new Set(out)])
+  } catch {
+    return []
+  }
 }

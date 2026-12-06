@@ -147,7 +147,9 @@ export const register: Register = (on, options) => {
     if (shell) {
       const out = bashOutputOf(result.isError ? undefined : result.result)
       const reads = settings.showReads ? readTargets(command, cwd, out.stdout, machine.home) : []
-      const job: Job = { actions: [], since, initRepo: actions.some(a => a.init), readOnly: quiet || result.isReadOnly === true }
+      const readOnly = quiet || result.isReadOnly === true
+      const places = readOnly ? [] : [cwd, ...shellPaths(command, cwd, machine.home)].filter(Boolean)
+      const job: Job = { actions: [], since, initRepo: actions.some(a => a.init), readOnly, places }
       if (out.backgroundTaskId) vcs.background.set(out.backgroundTaskId, { p: pending, job, reads })
       else void (async () => {
         const results = pending ? await outcomes($, pending, !result.isError, out.gitOperation) : []

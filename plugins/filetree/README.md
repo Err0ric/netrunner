@@ -6,7 +6,8 @@ For how to use it (`/filetree`, keys, settings), see the [upstream README](https
 
 ## What differs from upstream
 
-- **Nothing in the code.** Everything here is byte for byte the upstream commit.
+- **Worktree activity (added here).** Upstream shimmers only files inside the tree's root folder, so a session rooted at `~/code/app` that edits in another git worktree of the same repository (`~/code/app-b`, or a subagent's `~/code/app/.claude/worktrees/agent-…`) showed nothing. Here activity in any worktree of the repository lights the same file in the tree: a read or edit of `~/code/app-b/src/x.ts` shimmers `src/x.ts`, and a file that exists only in the other worktree shimmers its nearest folder. A shell command that writes in another worktree has that worktree scanned for changed files, the same scan filetree runs on its own folder. It is all in [`hooks/worktrees.ts`](hooks/worktrees.ts), with three small hook-ups in `hooks/activity.ts`, `hooks/gitstate.ts` (`Job.places`) and `hooks/register.tsx`, and tests at the end of `tests/surfaces.test.tsx` and in `tests/worktrees.test.ts`. Outside a git repository, with a single worktree, or on any error, filetree behaves exactly as upstream. Version `0.9.0-netrunner.1`, so existing installs pick it up on update.
+- **Everything else** is byte for byte the upstream commit.
 - **Left out:** the upstream repository's `docs/` and `media/` (text, GIFs, screenshots and videos), `scripts/`, `.github/`, `.githooks/`, `AGENTS.md`, `.oxlintrc.json` and its own `marketplace.json`. Nothing at runtime uses them.
 
 ## Two defaults worth knowing
@@ -16,4 +17,4 @@ For how to use it (`/filetree`, keys, settings), see the [upstream README](https
 
 ## Updating
 
-Pick a newer upstream commit, read its diff (above all anything calling `$.process`, `$.fs`, `$.config` or `$.http`, and `hooks/open.ts`, `hooks/work.ts`, `hooks/guard.ts`), copy the same files over, then run `claude plugin test plugins/filetree` and the Netrunner tests.
+Pick a newer upstream commit, read its diff (above all anything calling `$.process`, `$.fs`, `$.config` or `$.http`, and `hooks/open.ts`, `hooks/work.ts`, `hooks/guard.ts`), copy the same files over, keep the worktree addition above (re-apply it if upstream changed those files), then run `claude plugin test plugins/filetree` and the Netrunner tests.
