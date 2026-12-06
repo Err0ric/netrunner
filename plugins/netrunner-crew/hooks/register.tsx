@@ -233,6 +233,17 @@ const label = (f: Flow): string => {
 
 const ratio = (f: Flow): number => (f.isFinished ? 1 : f.total ? f.done / f.total : 0)
 
+// Workers still running. Background workers return from their Agent call at once, so the
+// flow's own `running` (counted around that call) is back at 0 while they work: count the list.
+const savvyRunning = (list: readonly AgentRun[]): number =>
+  list.filter(a => a.status === 'running' && a.type.startsWith('savvy-')).length
+
+// A flow only the Agent safety net made: nobody reported a title, a phase or a task. Its bar
+// can say nothing beyond "running", so the crew row shows the workers instead, and nothing
+// is left behind once they are done.
+const isUnreported = (f: Flow): boolean =>
+  !f.isFinished && f.total === 0 && f.tasks.length === 0 && f.phase === 'delegate' && f.title === blank().title
+
 // Deterministic noise so the dither does not shimmer between redraws.
 const noise = (x: number, y: number): number => {
   const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453
@@ -1205,7 +1216,7 @@ export const register: Register = (on, options) => {
     const planned = plannedOf(f, list)
     const t = totals(list, at)
     // The pane's title says "Agents"; inside, only the flow's own name.
-    const title = f && !f.isFinished ? f.title : ''
+    const title = f && !f.isFinished && !isUnreported(f) ? f.title : ''
 
     const toggleCompact = (
       <Button
@@ -1367,12 +1378,14 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const saved = await read($, flow)
+    const stored = await read($, flow)
     if (e.props.hasSurvey) return next(e)
+    const all = await read($, agents)
+    const saved = stored && !isUnreported(stored) ? { ...stored, running: Math.max(stored.running, savvyRunning(all)) } : null
     // Terminal only: a finished flow's bar makes way for the crew row while subagents run,
     // and comes back (until ✕) when they are done. The desktop keeps drawing as before.
     const f =
-      e.surface === 'terminal' && saved?.isFinished && (await read($, agents)).some(a => a.status === 'running')
+      e.surface === 'terminal' && saved?.isFinished && all.some(a => a.status === 'running')
         ? null
         : saved
     if (f === null) {

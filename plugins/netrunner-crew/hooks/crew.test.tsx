@@ -125,3 +125,51 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }
   })
 }
+
+// A background savvy worker returns from its Agent call at once. The flow the safety net made
+// used to read "Tasks 0 running · 0%" while it worked, and stayed at 0% after it was done.
+const AGENT_TOOL = { tool: 'Agent', tool_use_id: 'u1', description: 'Fix the parser', prompt: 'p', subagent_type: 'savvy-flow:savvy-medium', run_in_background: true }
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`${surface}: a background worker with no reported flow shows as the crew row, then nothing`, async ($, on) => {
+    mock.clock(on)
+    on('turn.complete', () => ({ text: '' }) as never)
+    on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }) as never)
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    // The engine's Agent tool: a background launch returns at once; the worker then runs.
+    on('tool.call', { tool: 'Agent' }, () => ({ result: 'launched' }) as never)
+    await $.tool.call(AGENT_TOOL as never)
+    await $.agent.spawn({ tool_use_id: 'u1', prompt: 'p', description: 'Fix the parser', subagentType: 'savvy-flow:savvy-medium', provider: 'engine', parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+
+    let ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-dismiss' })).toBeUndefined()
+    expect(await ui.find({ key: 'savvy-crew' })).toBeDefined()
+    expect((await ui.find({ key: 'savvy-agents' }))?.props.label).toBe('×1')
+
+    // Done: no bar is left behind at 0%.
+    await $.turn.complete({ answer: 'done', durationMs: 1000, isAborted: false, turnId: 'w1', reason: 'answer', agentId: 'a1' } as never)
+    ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-dismiss' })).toBeUndefined()
+    expect(await ui.find({ key: 'savvy-crew' })).toBeUndefined()
+  })
+
+  test(`${surface}: a reported flow counts background workers that are still running`, async ($, on) => {
+    mock.clock(on)
+    on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }) as never)
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    // The engine's Agent tool: a background launch returns at once; the worker then runs.
+    on('tool.call', { tool: 'Agent' }, () => ({ result: 'launched' }) as never)
+    await $.tool.call({ tool: 'mcp__netrunner-crew__progress', title: 'Parser fixes', phase: 'delegate' } as never)
+    await $.tool.call(AGENT_TOOL as never)
+    await $.agent.spawn({ tool_use_id: 'u1', prompt: 'p', description: 'Fix the parser', subagentType: 'savvy-flow:savvy-medium', provider: 'engine', parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: band })
+    expect(await ui.find({ key: 'savvy-dismiss' })).toBeDefined()
+    if (surface === 'desktop') {
+      const svg = (await ui.findAll({ type: 'Svg' })).map(el => String(el.props.source)).join('')
+      expect(svg).toContain('Tasks 1 running')
+    } else {
+      expect(await ui.find({ text: /Tasks 1 running/ })).toBeDefined()
+    }
+  })
+}
