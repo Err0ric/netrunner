@@ -1,6 +1,6 @@
 {
   "name": "filetree",
-  "version": "0.9.0-netrunner.2",
+  "version": "0.14.0-netrunner.1",
   "description": "An IDE-style file tree for Claude Code by Kurt Buhler (MIT), the copy included in Netrunner: a docked pane that shows what Claude reads, writes and commits and where, with git status, search, preview, diff and a treemap. /filetree opens it. With the netrunner plugin its colors follow the theme variant. This copy also shows activity in other git worktrees of the same repository.",
   "types": "./types/index.d.ts",
   "author": {
@@ -71,7 +71,7 @@
     "jump": {
       "type": "string",
       "title": "Jump moves Claude",
-      "description": "tree and Claude: picking a folder with z re-roots the tree and moves the session there with /cd, which asks first for a folder this session has not trusted. tree: z re-roots only the tree and Claude stays where it is.",
+      "description": "tree and Claude: picking a folder with z, or typing a path after z or the folder button, re-roots the tree and moves the session there with /cd where the app has /cd (the Desktop app does not), which asks first for a folder this session has not trusted. tree: they re-root only the tree and Claude stays where it is.",
       "default": "tree and Claude",
       "options": [
         "tree and Claude",
@@ -91,7 +91,7 @@
     "work": {
       "type": "string",
       "title": "Follow work",
-      "description": "on: when Claude or its subagents keep reading and writing in another git repo for a few minutes, the session moves there with /cd at the end of a turn (or while idle) and the tree follows; at most once every two minutes, never while several repos are equally busy, and never into temp folders, ~/.claude, ~/.config or the agents vault. off: the session stays where you put it. With Jump moves Claude set to tree, only the tree moves.",
+      "description": "on: when Claude writes two or more times in another git repo within a few minutes (a linked worktree of the current repo counts as that repo; writes by subagents or Workflow agents weigh toward which repo leads but never move the session on their own), the session moves there with /cd at the end of a turn (or while idle) and the tree follows; at most once every two minutes, never while several repos are equally busy, and never into temp folders, ~/.claude, ~/.config or the agents vault. off: the session and the tree never move to another repo; reads alone never move them either way. With Jump moves Claude set to tree, only the tree moves. With Pinned root active, /cd still moves the session while the tree stays on the pin, and with Jump moves Claude set to tree neither moves.",
       "default": "on",
       "options": [
         "on",
@@ -107,6 +107,12 @@
         "on",
         "off"
       ]
+    },
+    "root": {
+      "type": "string",
+      "title": "Pinned root",
+      "description": "Empty: the tree shows the session's working directory and moves with /cd. An absolute folder path, or one starting with ~: the tree opens there at session start, /clear and resume, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button, a double-clicked folder or /filetree <path> re-root the tree for the session, and Follow work may move it again after that; /filetree and /filetree open show or hide it without moving it. A change here applies at once; changing another setting keeps the current root. A relative path, or a path that is not a folder or goes missing, is reported once and the working directory shows instead.",
+      "default": ""
     },
     "focus": {
       "type": "string",
@@ -134,7 +140,7 @@
     "dates": {
       "type": "string",
       "title": "Date format",
-      "description": "How the date column writes a day: year-month-day (2026-11-04 15:40), day-month (04-11 15:40) or month-day (11-04 15:40). day-month and month-day leave out the year. The age column is unchanged.",
+      "description": "How the date column writes a day: year-month-day (2026-11-04 15:40), day-month (04-11 15:40) or month-day (11-04 15:40). day-month and month-day leave out the year. The short age column does not change; when Age style is words, the age column writes files from 90 days ago and older in this format.",
       "default": "year-month-day",
       "options": [
         "year-month-day",
@@ -145,11 +151,21 @@
     "clock": {
       "type": "string",
       "title": "Clock",
-      "description": "How the date column writes the time: 24h (15:40) or 12h (3:40 PM).",
+      "description": "How the date column writes the time: 24h (15:40) or 12h (3:40 PM). When Age style is words, the age column writes files from 90 days ago and older with this clock.",
       "default": "24h",
       "options": [
         "24h",
         "12h"
+      ]
+    },
+    "ageStyle": {
+      "type": "string",
+      "title": "Age style",
+      "description": "How the age column writes how long ago a file changed: short (now, 12m, 3h, 5d, then Oct 9 past a week and the year past a year; 3 to 6 columns) or words (just now under a minute, then 12 minutes ago, 3 hours ago, yesterday, 2 days ago, 3 weeks ago, 2 months ago, then the exact date and time from 90 days on, as the Date format and Clock settings write it). The e key flips the right column between the age and the exact date and time.",
+      "default": "short",
+      "options": [
+        "short",
+        "words"
       ]
     },
     "long": {
@@ -302,7 +318,7 @@
     "transparent": {
       "type": "string",
       "title": "Transparent background",
-      "description": "on (Claude Code 2.1.311 or newer; an older one keeps off): in the terminal, paint no background behind the pane or its search bar, so the terminal's own background, opacity and blur show through; bg in Palette is not painted there, but still shades the selected row and the treemap. off: paint bg from Palette, or Claude Code's own pane background when it is not set. The selected and hovered rows keep their fill either way, and the Desktop app keeps painting bg from Palette.",
+      "description": "on: in the terminal, paint no background behind the pane or its search bar, so the terminal's own background, opacity and blur show through; bg in Palette is not painted there, but still shades the selected row and the treemap. off: paint bg from Palette, or Claude Code's own pane background when it is not set. The selected and hovered rows keep their fill either way, and the Desktop app keeps painting bg from Palette.",
       "default": "off",
       "options": [
         "on",
@@ -312,7 +328,7 @@
     "palette": {
       "type": "string",
       "title": "Palette",
-      "description": "Your own colors, laid over the Omarchy, light or default theme: key=#hex pairs separated by spaces. Keys: fg, bg, accent (folders, links), muted (dates, sizes), urgent (deleted, conflicts), selection (selected row), hover (hovered row), jump (folders in z jump mode), added, modified, renamed (git status), add and del (line counts). A key you leave out keeps the theme's color. Example (Gruvbox Dark Hard): fg=#ebdbb2 bg=#1d2021 accent=#83a598 muted=#928374 urgent=#fb4934 selection=#3c3836 added=#b8bb26 modified=#fabd2f renamed=#83a598 add=#b8bb26 del=#fb4934",
+      "description": "Your own colors, laid over the Omarchy, light or default theme: key=#hex pairs separated by spaces. Keys: fg, bg, accent (folders, links), muted (dates, sizes), urgent (deleted, conflicts), selection (selected row), hover (hovered row), jump (folders in z jump mode), added, untracked, modified, renamed (git status), add and del (line counts). A key you leave out keeps the theme's color. Example (Gruvbox Dark Hard): fg=#ebdbb2 bg=#1d2021 accent=#83a598 muted=#928374 urgent=#fb4934 selection=#3c3836 added=#b8bb26 modified=#fabd2f renamed=#83a598 add=#b8bb26 del=#fb4934",
       "default": ""
     }
   },

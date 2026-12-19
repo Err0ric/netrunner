@@ -2,11 +2,11 @@ import type { EngineInterface } from 'claude-code'
 import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Specs } from './specs'
-import { previewing, machine, linking, guarding, ui, zjump, settings } from './state'
+import { previewing, machine, linking, guarding, ui, zjump, gotoMode, settings } from './state'
 import { pictureKind } from './peek'
 import { focusPane, shortPath } from './util'
 import { classifyLink, linkNote } from './links'
-import { inside } from './tree'
+import { inside, relative } from './tree'
 import { navigate } from './nav'
 import { turnPage } from './preview'
 import { shortcutRows, shortcutGroups, toggleShortcuts } from './keys'
@@ -21,7 +21,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
   const park = () => focusPane($, t.root, paging ? 'rows' : 'hk-tree')
   const footerLink = footer && linking.links.has(footer) ? linking.linkStates.get(footer) : undefined
   if (footer && linking.links.has(footer) && !linking.linkStates.has(footer)) void classifyLink($, footer)
-  const footerName = footer === t.root ? t.root.split('/').filter(Boolean).pop() || t.root : footer ? (inside(t.root, footer) ? footer.slice(t.root.endsWith('/') ? t.root.length : t.root.length + 1) : shortPath(footer)) : ''
+  const footerName = footer === t.root ? t.root.split('/').filter(Boolean).pop() || t.root : footer ? (inside(t.root, footer) ? relative(t.root, footer) : shortPath(footer)) : ''
   const allKeys: { key: string; label: string; act: () => void }[] = [
     { key: 'jkhl', label: 'move', act: () => undefined },
     { key: 'o', label: 'open', act: () => void navigate($, 'return') },
@@ -29,6 +29,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
     { key: 's', label: 'search', act: () => void navigate($, 's', false, e.surface) },
     { key: 'i', label: 'in folder', act: () => void navigate($, 'i', false, e.surface) },
     { key: 'a', label: 'auto-collapse', act: () => void navigate($, 'a', false, e.surface).then(park) },
+    { key: 'e', label: settings.showAge && t.column === 'date' ? 'exact time' : 'age', act: () => void navigate($, 'e', false, e.surface).then(park) },
     { key: 'z', label: 'jump', act: () => void navigate($, 'z', false, e.surface) },
     { key: 'n', label: 'sort name', act: () => void navigate($, 'n', false, e.surface).then(park) },
     { key: 'g', label: 'sort git', act: () => void navigate($, 'g', false, e.surface).then(park) },
@@ -45,7 +46,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
     { key: 'q', label: 'contents', act: () => void navigate($, 'q', false, e.surface).then(park) },
     ...(paging ? [{ key: '[ ]', label: 'page', act: () => void (turnPage($, 1), park()) }] : []),
   ]
-  const overlay = ui.shortcutsShown && !zjump.on
+  const overlay = ui.shortcutsShown && !zjump.on && !gotoMode.on
   const keyRows = overlay && !desk ? shortcutRows(theme.accent, theme.muted) : []
   ui.shortcutsPage = room
   ui.shortcutsMax = Math.max(0, keyRows.length - room)
@@ -75,7 +76,7 @@ export function footerOf($: EngineInterface, c: Look & Layout & Specs) {
       </Box>
     )
   }
-  const hidden: [string, () => void][] = zjump.on ? [] : [
+  const hidden: [string, () => void][] = zjump.on || gotoMode.on ? [] : [
     ...(['j', 'k', 'h', 'l'] as const).map((k): [string, () => void] => [k, () => void navigate($, k, false, ui.shortcutsShown || grepping ? e.surface : undefined).then(park)]),
     ...allKeys.filter(k => /^[a-z]$/.test(k.key)).map((k): [string, () => void] => [k.key, k.act]),
     ...(previewing.splitShown && e.surface !== 'desktop' ? (['f', 'b'] as const).map((k): [string, () => void] => [k, () => void navigate($, k, false, e.surface).then(park)]) : []),
