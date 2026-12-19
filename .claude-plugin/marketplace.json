@@ -68,7 +68,7 @@
     {
       "name": "filetree",
       "source": "./plugins/filetree",
-      "description": "An IDE-style file tree by data-goblin (MIT), included in this repo at commit 56de6f0 so one install brings it with Netrunner's matching colors without fetching code from another repository.",
+      "description": "An IDE-style file tree by data-goblin (MIT), included in this repo at commit a952fb2 so one install brings it with Netrunner's matching colors without fetching code from another repository.",
       "category": "themes"
     }
   ]

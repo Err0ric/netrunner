@@ -3,24 +3,26 @@ import { bindKeys } from './keybind'
 import { CLEAN } from './peek'
 import { gitActions, readOnly, readTargets, resolve } from './git'
 import { jumpKey, jumpClose } from './jump'
+import { gotoClose, gotoKey } from './goto'
 import { shellPaths, shellWrites, noteWork, considerWork } from './work'
 import { narrowEmoji, finePointerOk, cellPixels, ghosttyColors, fontState, NERD_PROBE } from './term'
 import { fileRefs, refHref, refsIn, openRef } from './refs'
 import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } from './guard'
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
-import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump } from './state'
-import { exists, shortPath, cwdOf, has, strings, openPane } from './util'
+import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
+import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
+import type { FiletreeOptions } from '../types/options'
 import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
-import { reset, followCwd, settleRoot, applyStart } from './root'
+import { bootRoot, openTree, followCwd, settleRoot, applyStart } from './root'
 import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
-import { canClearPane, CLEAR_PANE_VERSION, clearPane, readOptions } from './options'
+import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 
@@ -30,7 +32,7 @@ const GIT_POLL_MS = 2000
 
 let gitPoll: Timer | null = null
 
-export const register: Register = (on, options) => {
+export const register: Register = (on, options: FiletreeOptions) => {
   readOptions(options)
   on('session.start', async ($, e, next) => {
     settings.noDock = options?.start === 'off'
@@ -40,14 +42,9 @@ export const register: Register = (on, options) => {
     guarding.guardsLoaded = null
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
-    await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
-    if (settings.transparentAsked) {
-      const version = await $.session.version().then(v => v.version, () => '')
-      if (canClearPane(version)) clearPane()
-      else void $.ui.toast(`filetree: Transparent background needs Claude Code ${CLEAR_PANE_VERSION} or newer`)
-    }
+    await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
     if (settings.palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
-    const windows = (await $.env.get('OS')) === 'Windows_NT'
+    const windows = (await osName($)) === 'win32'
     useDrives(windows)
     machine.inTmux = !windows && Boolean(await $.env.get('TMUX'))
     machine.inHerdr = !windows && Boolean(await $.env.get('HERDR_ENV'))
@@ -76,8 +73,7 @@ export const register: Register = (on, options) => {
       if (t.flashOn) await patch($, () => ({ flash: [], flashDim: [], flashOn: false, flashTones: {} }))
       if (t.preview) await patch($, () => ({ preview: '', previewTop: 0 }))
       await setActivities($, cur => cur.map(a => (a.state === 'running' ? { ...a, state: 'failed', label: `${a.kind} interrupted` } : a)))
-      const cwd = await cwdOf($)
-      const shown = !t.root || t.nodes.length === 0 || (tree.follow && t.root !== cwd) ? reset($, cwd, false, ready) : ready.then(() => (settings.noDock ? undefined : openPane($, t.root)))
+      const shown = bootRoot($, t, ready)
       await ready
       syncAgeTick($)
       gitPoll?.cancel()
@@ -101,6 +97,7 @@ export const register: Register = (on, options) => {
     if (mine?.isShown) {
       settings.noDock = true
       if (zjump.on) jumpClose($)
+      if (gotoMode.on) gotoClose($)
       await $.ui.close({ id: PANE }).catch(() => undefined)
       return { text: 'File tree closed.' }
     }
@@ -109,11 +106,8 @@ export const register: Register = (on, options) => {
     if (terminal && e.presentation.columns < 110) return { text: 'filetree shows in the sidebar, which needs a terminal at least 110 columns wide. Widen it, then run /filetree.' }
     settings.noDock = false
     const arg = given === 'open' ? '' : given
-    const cwd = await cwdOf($)
-    tree.follow = !arg
-    const root = arg ? resolve(cwd, arg, machine.home) : cwd
-    await reset($, root, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
-    return { text: `File tree on ${shortPath(root)}${tree.follow ? ' (moves with the cwd)' : ''}.` }
+    const root = await openTree($, arg, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
+    return { text: `File tree on ${shortPath(root)}${tree.mode === 'cwd' ? ' (moves with the cwd)' : ''}.` }
   })
 
   on('tool.call', async ($, e, next) => {
@@ -133,7 +127,7 @@ export const register: Register = (on, options) => {
       result = await next(e)
     } catch (err) {
       if (pending) await finishGit($, pending, failAll(pending))
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       throw err
     }
     if (pending && result.deny) {
@@ -141,7 +135,7 @@ export const register: Register = (on, options) => {
       void setActivities($, cur => cur.filter(a => !ids.includes(a.id)))
     }
     if (result.deny || (result.isError && !shell)) {
-      if (since.mark) void $.process.run(['rm', '-f', since.mark], { timeoutMs: 3_000 }).catch(() => undefined)
+      if (since.mark) void removeTemp($, since.mark)
       return result
     }
     if (shell) {
@@ -157,8 +151,8 @@ export const register: Register = (on, options) => {
         vcs.queuedReads.push(...reads)
         scheduleScan($, { ...job, actions: proven(pending, results) })
       })()
-      if (tree.follow && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
-      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command))
+      if (tree.mode === 'cwd' && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
+      if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command), Boolean(e.agentId))
     } else {
       const file =
         'file_path' in e && typeof e.file_path === 'string'
@@ -167,7 +161,7 @@ export const register: Register = (on, options) => {
             ? e.notebook_path
             : ''
       if (file) void touched($, [file], 'orange', settings.showWrites)
-      if (file) void noteWork($, [file], true)
+      if (file) void noteWork($, [file], true, Boolean(e.agentId))
       if (file) void noteOutside($, file)
     }
     return result
@@ -255,6 +249,7 @@ export const register: Register = (on, options) => {
 
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE && zjump.on) jumpClose($)
+    if (e.id === PANE && gotoMode.on) gotoClose($)
     if (e.id === PANE) {
       ui.shortcutsShown = settings.shortcutsSetting === 'always'
       ui.shortcutsTop = 0
@@ -265,6 +260,10 @@ export const register: Register = (on, options) => {
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (zjump.on && e.origin.kind === 'person' && (e.element === 'jump-up' || e.element === 'jump-down')) {
       await jumpKey($, e.element === 'jump-up' ? 'up' : 'down')
+      return {}
+    }
+    if (gotoMode.on && e.origin.kind === 'person' && (e.element === 'goto-up' || e.element === 'goto-down')) {
+      await gotoKey($, e.element === 'goto-up' ? 'up' : 'tab')
       return {}
     }
     const result = await next(e)
@@ -283,7 +282,7 @@ export const register: Register = (on, options) => {
       scrollSplit($, previewing.peekTop + Math.sign(e.by) * Math.max(3, Math.abs(e.by)))
       return {}
     }
-    if (ui.shortcutsShown && !zjump.on) {
+    if (ui.shortcutsShown && !zjump.on && !gotoMode.on) {
       scrollShortcuts($, Math.sign(e.by) * Math.max(3, Math.abs(e.by)))
       return {}
     }

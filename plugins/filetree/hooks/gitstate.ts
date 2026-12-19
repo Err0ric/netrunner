@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { get, patch, setActivities } from './store'
-import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper } from './tree'
+import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
 import { isIgnored, loadDirs, openDirs, type Since } from './listing'
 import { vcs, machine, tree, settings } from './state'
 import { resolve, type GitAction, chainOf } from './git'
@@ -18,19 +18,34 @@ export async function git($: EngineInterface, cwd: string, args: string[], timeo
   return $.process.run(['git', '--no-optional-locks', '-C', cwd, ...args], { timeoutMs, env: { GIT_OPTIONAL_LOCKS: '0' }, ...(stdin === undefined ? {} : { stdin }) })
 }
 
+export async function gitCopy($: EngineInterface, path: string) {
+  if (/(^|\/)\.\.?($|\/)/.test(path)) return null
+  const copy = await $.vcs.detect({ path }).catch(() => null)
+  if (copy?.vcs !== 'git') return null
+  const top = posix(copy.root)
+  return isAbsolute(top) && inside(top, path) ? { top, main: copy.mainRoot && posix(copy.mainRoot) } : null
+}
+
+async function gitRoot($: EngineInterface, root: string) {
+  const copy = await gitCopy($, root)
+  if (copy) {
+    if (root === copy.top) return { top: copy.top, prefix: '' }
+    const dir = await $.fs.stat(root, { resolve: true }).catch(() => undefined)
+    const real = dir?.realPath && posix(dir.realPath)
+    if (real && inside(copy.top, real)) {
+      const sub = relative(copy.top, real)
+      return { top: copy.top, prefix: sub ? `${sub}/` : '' }
+    }
+  }
+  const run = await git($, root, ['rev-parse', '--show-prefix', '--show-toplevel'], 5_000)
+  const [prefix = '', top = ''] = run.exitCode === 0 ? run.stdout.split('\n') : []
+  return { top: posix(top.trim()), prefix: prefix.trim() }
+}
+
 export async function detectRepo($: EngineInterface): Promise<void> {
   const t = await get($)
   if (!t.root) return
-  let top = ''
-  let prefix = ''
-  try {
-    const run = await git($, t.root, ['rev-parse', '--show-prefix', '--show-toplevel'], 5_000)
-    const [p = '', tl = ''] = run.exitCode === 0 ? run.stdout.split('\n') : []
-    prefix = p.trim()
-    top = tl.trim()
-  } catch {
-    top = ''
-  }
+  const { top, prefix } = await gitRoot($, t.root).catch(() => ({ top: '', prefix: '' }))
   await patch($, cur => (cur.root === t.root ? { top, prefix } : {}))
 }
 
@@ -49,7 +64,7 @@ async function readGit($: EngineInterface): Promise<void> {
     if (head.exitCode === 0) parseNumstat(head.stdout, root, t.prefix, diff)
     const files = { ...parsed.files }
     if (parsed.untrackedDirs.length) {
-      const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => d.slice(root.length + 1) || '.')])
+      const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => relative(root, d) || '.')])
       if (others.exitCode === 0) for (const rel of others.stdout.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
     }
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]

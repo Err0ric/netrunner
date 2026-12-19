@@ -1,9 +1,9 @@
 import type { DiffGroups } from './diff'
 import type { Target } from './open'
 import { parsePalette, type Palette } from './palette'
-import type { Change, Clock, DateFormat } from './tree'
-import type { TermColors } from './term'
-import type { FileTree } from '../types'
+import type { Change, Clock, DateFormat, AgeStyle } from './tree'
+import type { TermColors, ThemeBase } from './term'
+import type { FileTree, RootMode } from '../types'
 import type { Timer } from 'claude-code'
 import type { Touch } from './work'
 import type { Guards } from './guard'
@@ -26,7 +26,6 @@ type Settings = {
   groupSetting: DiffGroups
   targetSetting: Target
   palette: Palette
-  transparentAsked: boolean
   paneGround: { backgroundColor?: 'transparent' }
   splitAt: 'bottom' | 'top'
   jumpMovesClaude: boolean
@@ -39,6 +38,7 @@ type Settings = {
   showHiddenDefault: boolean
   columnDefault: Column
   showAge: boolean
+  ageStyle: AgeStyle
   dateSetting: DateFormat
   clock: Clock
   showHints: boolean
@@ -52,6 +52,7 @@ type Settings = {
   shortcutsSetting: 'auto' | 'always' | 'off'
   treemapSetting: 'auto' | 'image' | 'cells' | 'off'
   noDock: boolean
+  pinnedRoot: string
 }
 
 export const settings: Settings = {
@@ -63,7 +64,6 @@ export const settings: Settings = {
   groupSetting: 'folder',
   targetSetting: 'auto',
   palette: parsePalette(''),
-  transparentAsked: false,
   paneGround: {},
   splitAt: 'bottom',
   jumpMovesClaude: true,
@@ -76,6 +76,7 @@ export const settings: Settings = {
   showHiddenDefault: true,
   columnDefault: 'date',
   showAge: false,
+  ageStyle: 'short',
   dateSetting: 'year-month-day',
   clock: '24h',
   showHints: true,
@@ -89,10 +90,11 @@ export const settings: Settings = {
   shortcutsSetting: 'auto',
   treemapSetting: 'auto',
   noDock: false,
+  pinnedRoot: '',
 }
 
 type Machine = {
-  lightTerminal: boolean
+  terminalTheme: ThemeBase | { path: string; stamp?: string; base: ThemeBase }
   noNerd: boolean
   inTmux: boolean
   inHerdr: boolean
@@ -106,7 +108,7 @@ type Machine = {
 }
 
 export const machine: Machine = {
-  lightTerminal: false,
+  terminalTheme: 'dark',
   noNerd: false,
   inTmux: false,
   inHerdr: false,
@@ -124,7 +126,7 @@ type Tree = {
   snapshot: Timer | null
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
-  follow: boolean
+  mode: RootMode
 }
 
 export const tree: Tree = {
@@ -132,7 +134,7 @@ export const tree: Tree = {
   snapshot: null,
   watcher: null,
   searchIndex: null,
-  follow: true,
+  mode: 'cwd',
 }
 
 type Vcs = {
@@ -319,6 +321,7 @@ export const mapping: Mapping = {
 
 type Metrics = {
   sizeEpoch: number
+  dirEpoch: Map<string, number>
   timeQueue: [string, number][]
   timing: Set<string>
   timeFailed: Set<string>
@@ -339,6 +342,7 @@ type Metrics = {
 
 export const metrics: Metrics = {
   sizeEpoch: 0,
+  dirEpoch: new Map<string, number>(),
   timeQueue: [],
   timing: new Set<string>(),
   timeFailed: new Set<string>(),
@@ -359,4 +363,6 @@ export const metrics: Metrics = {
 
 export const grep = { key: '', rows: [] as GrepHit[], sel: 0, seq: 0, capped: false, busy: false, note: '', stop: null as (() => void) | null }
 
-export const zjump = { on: false, query: '', sel: 0, rows: [] as string[], seq: 0, held: false, focused: false, when: {} as Record<string, number> }
+export const zjump = { on: false, query: '', sel: 0, rows: [] as string[], seq: 0, held: false, when: {} as Record<string, number> }
+
+export const gotoMode = { on: false, typed: '', sel: -1, dir: '', names: [] as string[], listed: false, note: '', seq: 0, held: false, field: 0, miss: 0 }

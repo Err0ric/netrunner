@@ -1,6 +1,7 @@
 import type { EngineInterface, RenderElement } from 'claude-code'
 import { type PaneEvent, lookOf } from './look'
-import { settings, zjump, ui, machine, grep } from './state'
+import { settings, zjump, gotoMode, ui, machine, grep } from './state'
+import { gotoClose, gotoRows } from './goto'
 import { PANE } from './consts'
 import { jumpBlurCancel, jumpClose } from './jump'
 import { previewPane } from './previewpane'
@@ -28,14 +29,15 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
     const { Box: Empty } = $.ui.resolve(e)
     return <Empty />
   }
-  if (zjump.on) {
-    zjump.focused = Boolean(e.props.isFocused)
+  const field = zjump.on ? zjump : gotoMode
+  if (field.on) {
     if (e.props.isFocused) {
-      zjump.held = true
+      field.held = true
       jumpBlurCancel()
-    } else if (zjump.held && !ui.jumpBlur) ui.jumpBlur = $.clock.after(JUMP_BLUR_MS, () => {
+    } else if (field.held && !ui.jumpBlur) ui.jumpBlur = $.clock.after(JUMP_BLUR_MS, () => {
       ui.jumpBlur = null
-      if (zjump.on && zjump.held && !zjump.focused) jumpClose($)
+      if (field === zjump) jumpClose($)
+      else gotoClose($)
     })
   }
   const v = await lookOf($, e)
@@ -62,7 +64,7 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
         <Client
           key="rows"
           module="./rows.tsx"
-          props={overlay ? { rows: keyRows.slice(ui.shortcutsTop, ui.shortcutsTop + room), active: '', ...rowColors, pointer: machine.pointer } satisfies RowsProps : { rows: specs, active: zjump.on ? (zjump.rows[zjump.sel] ?? "") : grepping ? (grep.rows[grep.sel] ? grepId(grep.rows[grep.sel] as GrepHit) : '') : inSet.has(t.cursor) ? t.cursor : '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
+          props={overlay ? { rows: keyRows.slice(ui.shortcutsTop, ui.shortcutsTop + room), active: '', ...rowColors, pointer: machine.pointer } satisfies RowsProps : { rows: specs, active: zjump.on ? (zjump.rows[zjump.sel] ?? "") : gotoMode.on ? (gotoRows()[gotoMode.sel] ?? '') : grepping ? (grep.rows[grep.sel] ? grepId(grep.rows[grep.sel] as GrepHit) : '') : inSet.has(t.cursor) ? t.cursor : '', ...rowColors, pointer: machine.pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
         />
       )}
       <Box flexGrow={1} />
