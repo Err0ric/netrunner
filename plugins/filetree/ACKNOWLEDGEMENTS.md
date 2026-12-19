@@ -31,6 +31,10 @@ pull request credits them even when the code that shipped was rewritten.
 - Right-click copies setting, so a right-click can copy the absolute path, and the bright blue accent on a dark terminal, so folders read in Windows Terminal: [@Boring206](https://github.com/Boring206) ([#76](https://github.com/data-goblin/claude-code-filetree/pull/76), [#78](https://github.com/data-goblin/claude-code-filetree/pull/78))
 - Transparent background setting, so the pane follows the terminal's own background: [@young1ll](https://github.com/young1ll) ([#80](https://github.com/data-goblin/claude-code-filetree/pull/80))
 - Header buttons save their settings, so hidden files stay hidden in the next session: [@ddarbyson](https://github.com/ddarbyson) ([#83](https://github.com/data-goblin/claude-code-filetree/issues/83))
+- Pinned root setting, so the tree opens on one folder at every session start and after `/clear`: [@TechnoPhilli](https://github.com/TechnoPhilli) ([#95](https://github.com/data-goblin/claude-code-filetree/pull/95))
+- Age style setting that writes the age column in words, and the `e` key that flips age and exact time: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#89](https://github.com/data-goblin/claude-code-filetree/pull/89))
+- A linked worktree of the current repo no longer moves Claude under Follow work: [@nycom](https://github.com/nycom) ([#96](https://github.com/data-goblin/claude-code-filetree/pull/96))
+- Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
 
 ## Ideas
 
@@ -40,6 +44,7 @@ pull request credits them even when the code that shipped was rewritten.
 
 - Dropping the classic and prompt.attachment hooks that Team and Enterprise sessions skip: [@Liquidmasl](https://github.com/Liquidmasl) ([#27](https://github.com/data-goblin/claude-code-filetree/issues/27))
 - The report that the Desktop pane drew nothing, which led to the 0.6.0 Desktop redesign: [@vitalized](https://github.com/vitalized) ([#41](https://github.com/data-goblin/claude-code-filetree/issues/41))
+- File type icons from Material Icon Theme in the Desktop pane, picked by file name and then the longest suffix: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#90](https://github.com/data-goblin/claude-code-filetree/issues/90))
 
 ## Bug reports
 
@@ -54,3 +59,8 @@ pull request credits them even when the code that shipped was rewritten.
 - Desktop lit-row shimmer flooded the page with messages: [@steve-piece](https://github.com/steve-piece) ([#63](https://github.com/data-goblin/claude-code-filetree/issues/63))
 - Stray letters left in the terminal transcript beside the sidebar in WezTerm and Alacritty on WSL2: [@Vimerum](https://github.com/Vimerum) ([#67](https://github.com/data-goblin/claude-code-filetree/issues/67))
 - The pane reopened on /clear with Open at start off once /filetree had opened it, with the cause and fix: [@g-avalos](https://github.com/g-avalos) ([#73](https://github.com/data-goblin/claude-code-filetree/issues/73))
+- Follow work moved the session after reads alone in another repo, with the count of moves and how it broke resume: [@tburny](https://github.com/tburny) ([#86](https://github.com/data-goblin/claude-code-filetree/issues/86))
+- Background date and file-count scans of home folders started over after every Bash write and kept two cores busy, with the cause and fixes: [@toverux](https://github.com/toverux) ([#91](https://github.com/data-goblin/claude-code-filetree/issues/91))
+- Desktop rows flooded the page again with the shimmer on, with the shimmer-off check that pointed at the cause: [@useynov](https://github.com/useynov) ([#94](https://github.com/data-goblin/claude-code-filetree/issues/94))
+- Follow work moved the session into a sibling git worktree when subagents or Workflow agents wrote there, with the transcript trail and fixes: [@nycom](https://github.com/nycom) ([nycom/claude-kit#44](https://github.com/nycom/claude-kit/issues/44))
+- Unreadable selection and search rows on light custom themes, with the cause and reproduction steps: [@cannobbio](https://github.com/cannobbio) ([#110](https://github.com/data-goblin/claude-code-filetree/issues/110))
