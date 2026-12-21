@@ -18,3 +18,11 @@ For how to use it (`/filetree`, keys, settings), see the [upstream README](https
 ## Updating
 
 Pick a newer upstream commit, read its diff (above all anything calling `$.process`, `$.fs`, `$.config` or `$.http`, and `hooks/open.ts`, `hooks/work.ts`, `hooks/guard.ts`), copy the same files over, keep the worktree addition above (re-apply it if upstream changed those files), then run `claude plugin test plugins/filetree` and the Netrunner tests.
+
+## Install
+
+```
+/plugin install filetree --marketplace Err0ric/netrunner
+```
+
+Or from a shell: `claude plugin marketplace add Err0ric/netrunner`, then `claude plugin install filetree@netrunner`. Installing `netrunner` brings it too.
