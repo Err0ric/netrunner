@@ -1,9 +1,22 @@
 {
   "name": "skins",
   "version": "0.5.16-netrunner.1",
-  "description": "Skins for Claude Code: tool rows that open onto their input and answer, highlighted code, diff, table, math, Mermaid and shell cards, links, folding, a usage band, a calm mode and fifteen themes. /skin swaps them live.",
-  "author": { "name": "hellosverre", "url": "https://github.com/hellosverre" },
+  "description": "Transcript skins for Claude Code by hellosverre (MIT), the copy included in Netrunner: tool rows that open onto their input and answer, highlighted code, diff, table, math, Mermaid and shell cards, links, folding, a usage band and a calm mode. /skin swaps themes live: upstream's fifteen plus the five Netrunner skins once the netrunner plugin is installed. This copy makes no network requests.",
+  "author": {
+    "name": "hellosverre",
+    "url": "https://github.com/hellosverre"
+  },
   "license": "MIT",
-  "keywords": ["claude-code-mods", "claude-mods", "function-hooks", "theme", "skin"],
-  "types": "./types/index.d.ts"
+  "keywords": [
+    "claude-code-mods",
+    "claude-mods",
+    "function-hooks",
+    "theme",
+    "skin"
+  ],
+  "types": "./types/index.d.ts",
+  "displayName": "Skins (Netrunner copy)",
+  "homepage": "https://github.com/Err0ric/netrunner/tree/main/plugins/skins",
+  "repository": "https://github.com/hellosverre/claude-skins",
+  "supportUrl": "https://github.com/Err0ric/netrunner/issues"
 }

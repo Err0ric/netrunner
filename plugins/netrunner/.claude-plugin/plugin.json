@@ -1,7 +1,7 @@
 {
   "name": "netrunner",
   "version": "1.6.7",
-  "description": "Netrunner: a cyber theme for Claude Code. The whole app's look with a slow network-map background, a status band above the prompt (usage bars, prompt cache WARM/COLD, a WAITING line and a sweep while anything runs) and matching transcript skins, in five variants: Packet Trace, Zero Day, Cold Boot, Black ICE and Red Team.",
+  "description": "Netrunner: a dark cyber theme for Claude Code (desktop app and terminal; Windows, macOS, Linux). Colors the whole app and draws a slow network-map background, adds a status band above the prompt (7-day and 5-hour usage, prompt cache WARM/COLD, a WAITING line and a sweep while anything runs), walking crabs for running subagents, five matching transcript skins and a file tree in the same colors. Five variants: Packet Trace, Zero Day, Cold Boot, Black ICE and Red Team. One install brings netrunner-crew, skins and filetree from this repository. Uses no tokens.",
   "author": {
     "name": "Err0ric",
     "url": "https://github.com/Err0ric"
@@ -85,5 +85,9 @@
     "windows",
     "macos",
     "linux"
-  ]
+  ],
+  "displayName": "Netrunner",
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/Err0ric/netrunner#readme",
+  "supportUrl": "https://github.com/Err0ric/netrunner/issues"
 }

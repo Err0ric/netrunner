@@ -14,3 +14,11 @@ Everything else is byte for byte the upstream commit.
 ## Updating
 
 Pick a newer upstream commit, read its diff (above all `hooks/register.tsx`, `hooks/vendor/` and anything calling `$.http`, `$.process` or `$.fs`), copy the same files over, put back the changes above, then run `claude plugin test plugins/skins` and the Netrunner tests.
+
+## Install
+
+```
+/plugin install skins --marketplace Err0ric/netrunner
+```
+
+Or from a shell: `claude plugin marketplace add Err0ric/netrunner`, then `claude plugin install skins@netrunner`. Installing `netrunner` brings it too.

@@ -4,12 +4,12 @@
     "name": "Err0ric",
     "url": "https://github.com/Err0ric"
   },
-  "description": "Netrunner: a cyber theme for Claude Code (desktop app and terminal, Windows, macOS, Linux). A status band above the prompt, animated subagent crabs, and five color variants.",
+  "description": "Netrunner: a dark cyber theme for Claude Code (desktop app and terminal; Windows, macOS, Linux). Whole-app colors with an animated network-map background, a status band for usage and the prompt cache, walking crabs for subagents, matching transcript skins and a file tree, in five color variants. One install, nothing fetched from other repositories, no tokens used.",
   "plugins": [
     {
       "name": "netrunner",
       "source": "./plugins/netrunner",
-      "description": "The Netrunner theme: the whole app's colors with a slow network-map background, a status band (usage, prompt cache, WAITING line, sweep) and five transcript skins: Packet Trace, Zero Day, Cold Boot, Black ICE and Red Team.",
+      "description": "Netrunner: a dark cyber theme for Claude Code (desktop app and terminal; Windows, macOS, Linux). Colors the whole app and draws a slow network-map background, adds a status band above the prompt (7-day and 5-hour usage, prompt cache WARM/COLD, a WAITING line and a sweep while anything runs), walking crabs for running subagents, five matching transcript skins and a file tree in the same colors. Five variants: Packet Trace, Zero Day, Cold Boot, Black ICE and Red Team. One install brings netrunner-crew, skins and filetree from this repository. Uses no tokens.",
       "category": "themes",
       "keywords": [
         "claude-code",
@@ -33,12 +33,13 @@
         "linux",
         "background",
         "app-theme"
-      ]
+      ],
+      "displayName": "Netrunner"
     },
     {
       "name": "netrunner-crew",
       "source": "./plugins/netrunner-crew",
-      "description": "Walking hacker crabs for running subagents: a crew row above the prompt (it joins Netrunner's WAITING line) and an agents panel (/crew).",
+      "description": "Netrunner crew: walking hacker crabs for your running subagents. A one-line crew row above the prompt (it joins Netrunner's WAITING line), an agents panel (/crew) with model, effort, progress, context, estimated cost and time, and a progress bar for savvy-flow runs. Works with or without the Netrunner theme. A fork of savvy-progress by johnnyvizz (MIT).",
       "category": "themes",
       "keywords": [
         "claude-code",
@@ -57,19 +58,22 @@
         "windows",
         "macos",
         "linux"
-      ]
+      ],
+      "displayName": "Netrunner Crew"
     },
     {
       "name": "skins",
       "source": "./plugins/skins",
-      "description": "Skins for Claude Code by hellosverre (MIT), included in this repo at commit a4cdb19 so one install brings the Netrunner transcript skins without fetching code from another repository.",
-      "category": "themes"
+      "description": "Transcript skins for Claude Code by hellosverre (MIT), the copy included in Netrunner: tool rows that open onto their input and answer, highlighted code, diff, table, math, Mermaid and shell cards, links, folding, a usage band and a calm mode. /skin swaps themes live: upstream's fifteen plus the five Netrunner skins once the netrunner plugin is installed. This copy makes no network requests. Taken at commit a4cdb19.",
+      "category": "themes",
+      "displayName": "Skins (Netrunner copy)"
     },
     {
       "name": "filetree",
       "source": "./plugins/filetree",
-      "description": "An IDE-style file tree by data-goblin (MIT), included in this repo at commit 56de6f0 so one install brings it with Netrunner's matching colors without fetching code from another repository.",
-      "category": "themes"
+      "description": "An IDE-style file tree for Claude Code by Kurt Buhler (MIT), the copy included in Netrunner: a docked pane that shows what Claude reads, writes and commits and where, with git status, search, preview, diff and a treemap. /filetree opens it. With the netrunner plugin its colors follow the theme variant. This copy also shows activity in other git worktrees of the same repository. Taken at commit 56de6f0.",
+      "category": "themes",
+      "displayName": "File Tree (Netrunner copy)"
     }
   ]
 }
