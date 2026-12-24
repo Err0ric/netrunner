@@ -2,6 +2,8 @@
 // the skin the skins mod draws the transcript with, plus a palette line for the
 // filetree mod. Pure data: nothing here touches the engine.
 
+import type { ThemeStyle } from 'claude-code'
+
 export type VariantId = 'packet-trace' | 'zero-day' | 'cold-boot' | 'black-ice' | 'red-team'
 
 /** The band's colors. */
@@ -50,6 +52,12 @@ export type Variant = {
   label: string
   band: BandColors
   look: AppLook
+  /**
+   * How the desktop app draws the messages: a bubble and a font of the variant's own.
+   * Every bubble is a solid fill, because over the network map the app draws a text color
+   * only on one; headings and replies have no fill, so they change font and never color.
+   */
+  messages: ThemeStyle
   skin: SkinPalette
   /** For filetree's `palette` option. */
   filetree: string
@@ -82,6 +90,11 @@ export const VARIANTS: Record<VariantId, Variant> = {
       roles: { accent: '#3ddcb4', danger: '#ff5c6c', success: '#9bd86a', warning: '#e8b44c', pro: '#9d8cff' },
       scene: { link: '#3ddcb4', packet: '#8ff7dc', dots: '#9fc2bb', shade: '#05080a' },
     },
+    // A teal outline with one tight corner; headings in the code font.
+    messages: {
+      Heading: { fontFamily: ['code'], fontWeight: 'semibold' },
+      UserMessage: { backgroundColor: '#13302c', color: '#eafff8', borderColor: '#3ddcb4', radius: [16, 16, 3, 16], paddingX: 16, paddingY: 10, fontWeight: 'medium' },
+    },
     skin: {
       user: '#3ddcb4', fg: '#dae7e4', muted: '#869a96', surface: '#141b20', zebra: '#10161a',
       ok: '#9bd86a', err: '#ff5c6c', warn: '#e8b44c',
@@ -105,6 +118,12 @@ export const VARIANTS: Record<VariantId, Variant> = {
       roles: { accent: '#4af58a', danger: '#ff3b5c', success: '#7ee787', warning: '#ffb454', pro: '#d77bff' },
       scene: { link: '#4af58a', packet: '#b8ffd0', dots: '#9fc2a8', shade: '#040705' },
     },
+    // A solid green block, square, and the code font throughout.
+    messages: {
+      Text: { fontFamily: ['code'], fontSize: 14, lineHeight: 22 },
+      Heading: { fontFamily: ['code'], fontWeight: 'bold' },
+      UserMessage: { backgroundColor: '#4af58a', color: '#08100b', radius: 0, paddingX: 16, paddingY: 10, fontWeight: 'semibold' },
+    },
     skin: {
       user: '#4af58a', fg: '#c8d3cc', muted: '#7a958a', surface: '#131b17', zebra: '#0f1512',
       ok: '#7ee787', err: '#ff3b5c', warn: '#ffb454',
@@ -127,6 +146,14 @@ export const VARIANTS: Record<VariantId, Variant> = {
       text: ['#dce6f0', '#b0bfcf', '#8394a8'],
       roles: { accent: '#67e8f9', danger: '#fb7185', success: '#86efac', warning: '#fbbf24', pro: '#a5b4fc' },
       scene: { link: '#67e8f9', packet: '#cffafe', dots: '#9fb6c8', shade: '#04070b' },
+    },
+    // An ice gradient, round at both ends.
+    messages: {
+      Heading: { fontWeight: 'semibold' },
+      UserMessage: {
+        backgroundColor: '#1f3f5c', fill: { gradient: { stops: ['#134652', '#2b3a6b'], angle: 90 } }, color: '#f0fdff',
+        borderColor: '#67e8f9', radius: 20, paddingX: 18, paddingY: 10, fontWeight: 'medium',
+      },
     },
     skin: {
       user: '#67e8f9', fg: '#dce6f0', muted: '#8394a8', surface: '#131a22', zebra: '#0f151c',
@@ -153,6 +180,12 @@ export const VARIANTS: Record<VariantId, Variant> = {
       roles: { accent: '#f2f2f2', danger: '#ff5c5c', success: '#9bd86a', warning: '#e8b44c', pro: '#bdbdbd' },
       scene: { link: '#d9d9d9', packet: '#ffffff', dots: '#9a9a9a', shade: '#030303' },
     },
+    // White paper on black, in a serif.
+    messages: {
+      Text: { fontFamily: ['serif'], fontSize: 16, lineHeight: 25 },
+      Heading: { fontFamily: ['serif'], fontWeight: 'bold' },
+      UserMessage: { backgroundColor: '#f2f2f2', color: '#0a0a0b', radius: 2, paddingX: 16, paddingY: 10, fontWeight: 'medium' },
+    },
     skin: {
       user: '#f2f2f2', fg: '#e8e8e8', muted: '#8c8c8c', surface: '#131314', zebra: '#0e0e0f',
       ok: '#9bd86a', err: '#ff5c5c', warn: '#e8b44c',
@@ -176,6 +209,11 @@ export const VARIANTS: Record<VariantId, Variant> = {
       text: ['#f0dcdc', '#c9abab', '#9a7f7f'],
       roles: { accent: '#c8202a', danger: '#ff4d4d', success: '#9bd86a', warning: '#f6c177', pro: '#ff6f4d' },
       scene: { link: '#c8202a', packet: '#ff6f4d', dots: '#a88585', shade: '#050202' },
+    },
+    // Crimson with two sharp corners; headings set wide.
+    messages: {
+      Heading: { fontWeight: 'bold', letterSpacing: 1.5 },
+      UserMessage: { backgroundColor: '#7d141b', color: '#ffe6e1', borderColor: '#ff6f4d', radius: [2, 16, 2, 16], paddingX: 16, paddingY: 10, fontWeight: 'semibold' },
     },
     skin: {
       user: '#ff5a52', fg: '#f0dcdc', muted: '#9a7f7f', surface: '#190c0c', zebra: '#130909',

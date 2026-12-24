@@ -9,7 +9,7 @@ import {
 import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, shortName, skinName, variantNamed, variantOf } from './palettes'
 import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
-import { lookFor, lookModeOf, sceneName, sceneSvg } from './look'
+import { lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
 
 // Netrunner: a band above the prompt with pill bars for how much of each usage window
 // is USED (7-day, then 5-hour; amber at 60%, red with HIGH at 85%), the prompt cache
@@ -270,19 +270,27 @@ export const register: Register = (on, options) => {
   const applySkin = options.skin !== 'keep'
   const matchFiletree = options.filetree !== 'off'
   const lookMode = lookModeOf(options.look)
+  const messageMode = messageModeOf(options.messages)
   const scene = lookMode === 'off' ? '' : sceneSvg(variantOf(variant).look, lookMode === 'still')
 
   on('session.start', async ($, e, next) => {
     // The whole app's look (desktop and mobile): the variant's surfaces and the network map.
     if (lookMode !== 'off') {
-      const { look, problems } = lookFor(variantOf(variant))
+      const { look, problems } = lookFor(variantOf(variant), messageMode)
       const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
       if (unpainted !== undefined) void $.ui.toast(`Netrunner: ${unpainted}`)
       // A host that can't take a look must not cost the band its start.
       try {
         await $.theme.set(look)
       } catch {
-        /* the app keeps its own look */
+        // Claude Code before 2.1.329 takes no message style and refuses the whole look over
+        // it: the colors and the map go in again without it.
+        const { style: _style, ...plain } = look
+        try {
+          await $.theme.set(plain)
+        } catch {
+          /* the app keeps its own look */
+        }
       }
     }
     // A session that already has a command of this name must not cost the band its start.

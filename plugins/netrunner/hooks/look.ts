@@ -12,6 +12,11 @@ export type LookMode = 'animated' | 'still' | 'off'
 
 export const lookModeOf = (v: unknown): LookMode => (v === 'still' || v === 'off' ? v : 'animated')
 
+/** Whether messages take the variant's bubble and font, or keep the app's own. */
+export type MessageMode = 'variant' | 'app'
+
+export const messageModeOf = (v: unknown): MessageMode => (v === 'app' ? 'app' : 'variant')
+
 /** The scene name `$.theme.set` carries, so the Backdrop hook knows its own. */
 export const sceneName = (v: Variant): string => `netrunner-${v.id}`
 
@@ -95,7 +100,7 @@ ${still ? hold : ''}
 }
 
 /** The variant's look for `$.theme.set`, and the contrast lines makeColors found. */
-export function lookFor(v: Variant): { look: ThemeSetArgs; problems: string[] } {
+export function lookFor(v: Variant, messages: MessageMode = 'app'): { look: ThemeSetArgs; problems: string[] } {
   const { surfaces, text, roles } = v.look
   const { theme, problems } = makeColors({
     label: v.label,
@@ -119,6 +124,7 @@ export function lookFor(v: Variant): { look: ThemeSetArgs; problems: string[] } 
     look: {
       colors: theme,
       backdrop: { scene: sceneName(v), glass: { blur: 14, tint: surfaces[0], opacity: 0.72 } },
+      ...(messages === 'variant' ? { style: v.messages } : {}),
     },
     problems,
   }

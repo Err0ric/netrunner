@@ -19,6 +19,7 @@ Switch with `/netrunner <name>`, for example `/netrunner red-team`. It changes e
 ## What you get
 
 - **App look and background**: in the desktop app, the variant colors the whole window and draws a sparse network map behind the conversation, with packets drifting along its links. It moves slowly and stays in the corners, away from the text. It holds still if your system asks for reduced motion or you set `look` to `still`.
+- **Message bubbles and fonts**: in the desktop app each variant draws your messages in a bubble of its own, and the conversation in its own font: code for Zero Day, a serif for Black ICE. Set `messages` to `app` to keep the app's own.
 - **Status band**: your 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache: **WARM** with the minutes it has left, then **COLD** with what the next message costs to re-cache. It lasts an hour on a subscription and five minutes on API billing or usage credits; the band shows whichever Claude Code reports. **▲** opens a card with the details and the variant dots.
 - **WAITING line**: when a turn ends with work still running (a background command or agent, a monitor, a workflow or a scheduled wake-up), the band says what the session is waiting on and for how long. A command or monitor still going after two hours turns into a dim **LEFT RUNNING** instead, since it is probably forgotten.
 - **Sweep**: a light runs along the band while anything in the session is running. A scheduled wake-up or work left running for hours doesn't keep it on.
@@ -76,6 +77,7 @@ In a terminal session, open `/config` and find **Netrunner**:
 | --- | --- | --- |
 | `variant` | `packet-trace`, `zero-day`, `cold-boot`, `black-ice`, `red-team` | `packet-trace` |
 | `look` | `animated`: the variant's colors and the moving map. `still`: the same map, held still. `off`: keep the app's own colors and background | `animated` |
+| `messages` | `variant`: the variant's message bubbles and fonts (desktop app). `app`: the app's own | `variant` |
 | `skin` | `apply` switches the transcript skin with the variant; `keep` leaves your skin alone | `apply` |
 | `filetree` | `match` sets filetree's palette to the variant's colors (a palette of your own is left alone); `off` never touches filetree | `match` |
 

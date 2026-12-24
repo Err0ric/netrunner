@@ -40,6 +40,16 @@
         "off"
       ]
     },
+    "messages": {
+      "type": "string",
+      "title": "Message bubbles and fonts",
+      "description": "variant: your messages get the variant's own bubble, and headings and text its font (desktop app). app: keep the app's own. Off too when the app look is off.",
+      "default": "variant",
+      "options": [
+        "variant",
+        "app"
+      ]
+    },
     "skin": {
       "type": "string",
       "title": "Transcript skin",
