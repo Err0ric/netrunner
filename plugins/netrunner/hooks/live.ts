@@ -2,7 +2,7 @@
 // grid light up near it, and a press on the bare background sends a ping. The desktop app
 // runs this on the GPU; everywhere else, and under reduced motion, the drawing shows alone.
 //
-// The points below are look.ts's TR and BL maps; live.test.tsx keeps the two in step.
+// The points below are look.ts's TR and BL maps; .github/check-live-map.mjs keeps the two in step.
 
 import {
   abs, clamp, fract, length, max, min, picture, pointers, range, shader, size, smoothstep, sqrt, table, values, vec2, vec4,

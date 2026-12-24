@@ -24,16 +24,16 @@ type Point = [number, number]
 type NetMap = Record<string, Point>
 
 // Top-right map, in the 1600 x 1000 scene box.
-export const TR: NetMap = {
+const TR: NetMap = {
   a: [1210, 110], b: [1330, 64], c: [1462, 150], d: [1388, 252], e: [1528, 310], f: [1262, 226], g: [1540, 70],
 }
-export const TR_LINKS = ['ab', 'bc', 'cd', 'df', 'fa', 'ce', 'de', 'cg', 'bg']
+const TR_LINKS = ['ab', 'bc', 'cd', 'df', 'fa', 'ce', 'de', 'cg', 'bg']
 
 // Bottom-left map.
-export const BL: NetMap = {
+const BL: NetMap = {
   a: [96, 716], b: [228, 796], c: [164, 904], d: [336, 884], e: [54, 846], f: [302, 690], g: [430, 950],
 }
-export const BL_LINKS = ['fa', 'ab', 'bc', 'ce', 'ea', 'bd', 'dc', 'dg', 'fb']
+const BL_LINKS = ['fa', 'ab', 'bc', 'ce', 'ea', 'bd', 'dc', 'dg', 'fb']
 
 const at = (m: NetMap, k: string): string => (m[k] ?? [0, 0]).join(' ')
 const route = (m: NetMap, keys: string): string => 'M' + [...keys].map(k => at(m, k)).join(' L')
