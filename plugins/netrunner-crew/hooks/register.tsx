@@ -951,6 +951,16 @@ const engineCost = async ($: EngineInterface, agentId: string): Promise<number |
 /** An agent this young may not be in Claude Code's list yet. */
 const LISTED_AFTER_MS = 10_000
 
+/** True only when Claude Code itself says that nothing in the session runs. */
+async function isIdle($: EngineInterface): Promise<boolean> {
+  try {
+    const info = (await $.session.info()) as { state?: { status?: string } }
+    return info.state?.status === 'idle'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Ends the runs that Claude Code says are over. An agent's end reaches this mod as its
  * `turn.complete`; one that lands while the mod reloads is never heard, and its crab would
@@ -961,13 +971,12 @@ async function reconcile($: EngineInterface, at: number): Promise<void> {
   if (!known) return
   // An agent missing from the list is over only if the whole session is idle, which it never
   // is while an agent runs: some kinds, such as a workflow's agents, may not be listed.
-  const session = $.session as unknown as { info?: () => Promise<{ state?: { status?: string } }> }
-  const isIdle = (await session.info?.().catch(() => null))?.state?.status === 'idle'
+  const idle = await isIdle($)
   const endOf = (a: AgentRun): AgentRun['status'] => {
     if (a.status !== 'running' || at - a.startedAt < LISTED_AFTER_MS) return a.status
     const info = known.find(k => k.id === (a.agentId ?? a.id))
     // `taskStatus` first: an agent whose turn is over can read `waiting` in `status`.
-    const status = info ? (info.taskStatus ?? info.status) : isIdle ? 'completed' : 'running'
+    const status = info ? (info.taskStatus ?? info.status) : idle ? 'completed' : 'running'
     return status === 'completed' ? 'done' : status === 'failed' || status === 'killed' ? 'failed' : 'running'
   }
   if (!(await read($, agents)).some(a => endOf(a) !== a.status)) return

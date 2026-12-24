@@ -212,6 +212,16 @@ const measure = async ($: EngineInterface, lastAt: number | null, model: string 
   }))
 }
 
+/** True only when Claude Code itself says that nothing in the session runs. */
+const isIdle = async ($: EngineInterface): Promise<boolean> => {
+  try {
+    const info = (await $.session.info()) as { state?: { status?: string } }
+    return info.state?.status === 'idle'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Clears a `working` left on by a turn whose end this mod missed: a changed option or a
  * /reload-plugins during a turn reloads the mod, and an end that lands in between is never
@@ -219,9 +229,7 @@ const measure = async ($: EngineInterface, lastAt: number | null, model: string 
  */
 const settle = async ($: EngineInterface): Promise<void> => {
   if (!(await read($, working))) return
-  const session = $.session as unknown as { info?: () => Promise<{ state?: { status?: string } }> }
-  const info = await session.info?.().catch(() => null)
-  if (info?.state?.status === 'idle') await update($, working, () => false)
+  if (await isIdle($)) await update($, working, () => false)
 }
 
 /** A variant's name without the "Netrunner: " every skin label starts with. */
