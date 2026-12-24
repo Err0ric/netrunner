@@ -2,7 +2,11 @@ import json, os, shutil, subprocess, sys, threading, time
 out_dir = os.environ['E2E_OUT']
 claude = shutil.which('claude')
 probe, mode, ref = sys.argv[1:4]
-p = subprocess.Popen([claude, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--plugin-dir', probe, '--debug-file', out_dir + '/debug.log'], cwd=out_dir + '/work', stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+env = dict(os.environ)
+if len(sys.argv) > 4 and sys.argv[4] == 'nopath':
+    env['PATH'] = os.pathsep.join(d for d in env['PATH'].split(os.pathsep) if not shutil.which('claude', path=d))
+    print('SAY claude on the path:', shutil.which('claude', path=env['PATH']), flush=True)
+p = subprocess.Popen([claude, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--plugin-dir', probe, '--debug-file', out_dir + '/debug.log'], cwd=out_dir + '/work', stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', env=env)
 def out():
     for l in p.stdout: print('OUT', l.rstrip()[:1500], flush=True)
 threading.Thread(target=out, daemon=True).start()

@@ -2,7 +2,7 @@
 import json, re, sys, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-LOG = open('/tmp/e2e/api.log', 'a', buffering=1)
+LOG = open(__import__('os').environ.get('E2E_OUT', '/tmp/e2e') + '/api.log', 'a', buffering=1)
 
 def flat(c):
     if isinstance(c, str): return c

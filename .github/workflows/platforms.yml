@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        run: ['headless.sh feat/look-ideas desktop']
+        run: ['headless.sh feat/look-ideas desktop', 'headless.sh feat/look-ideas desktop - nopath']
         include:
           - { os: ubuntu-latest, run: 'dots.sh feat/look-ideas' }
     runs-on: ${{ matrix.os }}
