@@ -23,6 +23,7 @@ Switch with `/netrunner <name>`, for example `/netrunner red-team`. It changes e
 - **Title bar**: a session you open in its own desktop window gets a faint tint of the variant's accent on its title bar. The window's own **Window options** button overrides it.
 - **Status band**: your 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache: **WARM** with the minutes it has left, then **COLD** with what the next message costs to re-cache. It lasts an hour on a subscription and five minutes on API billing or usage credits; the band shows whichever Claude Code reports. **▲** opens a card with the details and the variant dots.
 - **WAITING line**: when a turn ends with work still running (a background command or agent, a monitor, a workflow or a scheduled wake-up), the band says what the session is waiting on and for how long. A command or monitor still going after two hours turns into a dim **LEFT RUNNING** instead, since it is probably forgotten.
+- **Status beside the prompt**: **BUSY**, **WAITING** or **IDLE** and for how long, always in the same spot at the prompt's right. A terminal has room for it in the fullscreen layout (`/tui fullscreen`), the desktop app when the window is wide enough. Set `readout` to `hide` to turn it off.
 - **Sweep**: a light runs along the band while anything in the session is running. A scheduled wake-up or work left running for hours doesn't keep it on.
 - **Hacker crabs**: running subagents show as walking crabs with a count and their task. `×N` or `/crew` opens the agents panel.
 - **Transcript skins**: five matching skins that color tool rows by kind, with spinner words like *Hacking the mainframe* and *Blaming DNS*, then *Pwned* or *Rooted* when done.
@@ -79,6 +80,7 @@ In a terminal session, open `/config` and find **Netrunner**:
 | `variant` | `packet-trace`, `zero-day`, `cold-boot`, `black-ice`, `red-team` | `packet-trace` |
 | `look` | `animated`: the variant's colors and the moving map. `still`: the same map, held still. `off`: keep the app's own colors and background | `animated` |
 | `messages` | `variant`: the variant's message bubbles and fonts (desktop app). `app`: the app's own | `variant` |
+| `readout` | `show` or `hide` the status beside the prompt | `show` |
 | `skin` | `apply` switches the transcript skin with the variant; `keep` leaves your skin alone | `apply` |
 | `filetree` | `match` sets filetree's palette to the variant's colors (a palette of your own is left alone); `off` never touches filetree | `match` |
 

@@ -50,6 +50,16 @@
         "app"
       ]
     },
+    "readout": {
+      "type": "string",
+      "title": "Status beside the prompt",
+      "description": "show: busy, waiting or idle beside the prompt, with how long. In a terminal it needs the fullscreen layout (/tui fullscreen); in the desktop app, a window with room beside the message box. hide: only the band above the prompt.",
+      "default": "show",
+      "options": [
+        "show",
+        "hide"
+      ]
+    },
     "skin": {
       "type": "string",
       "title": "Transcript skin",

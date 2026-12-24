@@ -3,12 +3,14 @@ import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { CacheFacts, CrewRow, Fold, WaitItem, Window } from '../types'
 import {
-  BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
+  BG, BLUE, DIM, EMPTY, GLOW, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
   bandPx, cardSvg, chipSvg, costOf, fmtAge, fmtIdle, kindOf, leftChipSvg, pillSvg, priceOf, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
 } from './cache-art'
 import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, shortName, skinName, variantNamed, variantOf } from './palettes'
 import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
+import { LINK_W, READOUT_H, READOUT_W } from './readout'
+import type { ReadoutMode, ReadoutProps } from './readout'
 import { lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
 
 // Netrunner: a band above the prompt with pill bars for how much of each usage window
@@ -87,12 +89,16 @@ const CELLS = 10
 const TIGHT_CELLS = 6
 const WARN_AT = 60
 const HIGH_AT = 85
+/** Work that waits by design or ends by itself, however long it takes: never LEFT RUNNING. */
+const ENDS_ITSELF = ['cron', 'subagent', 'workflow']
 /**
  * How long background work counts as something the session is waiting on. Past this it is
  * more likely forgotten (a dev server, a command that never ends), so the band says LEFT
  * RUNNING, dim, and stops the sweep.
  */
 const LEFT_AFTER_MS = 2 * 60 * 60 * 1000
+/** Whether work in flight has gone on so long that it is probably forgotten. */
+const isLeftAt = (w: WaitItem, now: number): boolean => !ENDS_ITSELF.includes(w.kind ?? '') && now - w.since >= LEFT_AFTER_MS
 /** How often the band redraws, so the countdown and the warm-to-cold flip stay current. */
 const TICK_MS = 30_000
 
@@ -118,6 +124,8 @@ const held = atom({ plugin: 'netrunner', key: 'held' } as const, [] as WaitItem[
 // `isWorking` prop says the same, but the desktop app can hand the band false for
 // the whole turn, which left the sweep off there; this keeps it running.
 const working = atom({ plugin: 'netrunner', key: 'working' } as const, false as boolean)
+// When that turn began, for the readout beside the prompt.
+const turnAt = atom({ plugin: 'netrunner', key: 'turnAt' } as const, null as number | null)
 
 type TaskLike = { id?: string; type?: string; description?: string; command?: string; name?: string; agent_type?: string }
 type CronLike = { id?: string; recurring?: boolean }
@@ -271,6 +279,7 @@ export const register: Register = (on, options) => {
   const matchFiletree = options.filetree !== 'off'
   const lookMode = lookModeOf(options.look)
   const messageMode = messageModeOf(options.messages)
+  const showReadout = options.readout !== 'hide'
   const scene = lookMode === 'off' ? '' : sceneSvg(variantOf(variant).look, lookMode === 'still')
 
   on('session.start', async ($, e, next) => {
@@ -408,6 +417,8 @@ export const register: Register = (on, options) => {
       if (list.length > 0) await update($, held, () => list)
       await update($, waiting, () => [])
       await update($, working, () => true)
+      const now = await $.clock.now()
+      await update($, turnAt, () => now)
     }
     return next(e)
   })
@@ -442,6 +453,30 @@ export const register: Register = (on, options) => {
     const lastAt = !c || now - c.lastAt > e.durationMs ? now : c.lastAt
     await measure($, lastAt, e.usage?.model ?? null)
     return r
+  })
+
+  // Beside the prompt: busy, waiting or idle in one fixed spot, whatever the band above
+  // holds. The terminal has this place in its fullscreen layout, the desktop app in the
+  // free gutter beside the message box. Work left running for hours is not waited on, so it
+  // reads idle here, as the band's dim LEFT RUNNING says.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (!showReadout || e.props.maxColumns < LINK_W) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const now = await $.clock.now()
+    const waits = (await read($, waiting)).filter(w => !isLeftAt(w, now))
+    const heard = await read($, working)
+    const busy = Boolean(e.props.isWorking) || heard
+    const mode: ReadoutMode = busy ? 'busy' : waits.length > 0 ? 'waiting' : 'idle'
+    // A turn whose start this mod missed has no known age: BUSY stands alone.
+    const since = busy ? (heard ? await read($, turnAt) : null) : waits.length > 0 ? Math.min(...waits.map(w => w.since)) : null
+    const narrow = e.props.maxColumns < READOUT_W
+    const colors: ReadoutProps['colors'] = { accent: WAIT, glow: GLOW, dim: DIM, text: TEXT, muted: MUTED }
+    const props: ReadoutProps & { narrow: boolean } = { mode, since, at: now, colors, narrow }
+    return (
+      <Box key="readout" flexDirection="column">
+        <Client key="netrunner-readout" module="./beside.tsx" props={props} width={narrow ? LINK_W : READOUT_W} height={READOUT_H} />
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -501,7 +536,7 @@ export const register: Register = (on, options) => {
     // waiting, dim and still. A scheduled wake-up waits by design, and agents and workflows
     // end by themselves, however long they take.
     const all = await read($, waiting)
-    const isLeft = (w: WaitItem): boolean => !['cron', 'subagent', 'workflow'].includes(w.kind ?? '') && now - w.since >= LEFT_AFTER_MS
+    const isLeft = (w: WaitItem): boolean => isLeftAt(w, now)
     const current = all.filter(w => !isLeft(w))
     const leftOnly = current.length === 0 && all.length > 0
     const waits = [...current, ...all.filter(isLeft)]

@@ -28,6 +28,12 @@ export let INK = ''
 export let WAIT = ''
 /** The sweep's bright head. */
 export let GLOW = ''
+/** The accent held back, halfway to the band's color: a link nothing travels on. */
+export let DIM = ''
+
+/** Two #rrggbb colors mixed, `t` of the way from the first to the second. */
+export const blend = (a: string, b: string, t: number): string =>
+  '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('')
 
 /** Switches every drawing to a variant's colors. */
 export const useVariant = (id: unknown): BandColors => {
@@ -36,6 +42,7 @@ export const useVariant = (id: unknown): BandColors => {
   BLUE = c.accent; MAGENTA = c.second; YELLOW = c.warn; RED = c.err
   HUE = { warm: c.warm, cold: c.cold }
   INK = c.ink; WAIT = c.accent; GLOW = c.glow
+  DIM = blend(c.accent, c.bg, 0.45)
   return c
 }
 useVariant('packet-trace')
