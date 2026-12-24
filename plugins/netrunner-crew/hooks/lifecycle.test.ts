@@ -48,6 +48,7 @@ test('a resumed agent keeps one row, its cost so far and the time it worked', as
   // The ten idle minutes are not work: one more minute makes two.
   await clock.advance(60_000)
   await end($)
+  await ui.unmount()
   ui = await panel($)
   expect(await ui.find({ type: 'Text', text: / 2:00/ })).toBeDefined()
 })
