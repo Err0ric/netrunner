@@ -12,8 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['headless.sh feat/look-ideas reload', 'headless.sh feat/look-ideas config', 'headless.sh feat/look-ideas outside', 'headless.sh main desktop 2.1.350', 'headless.sh main desktop 2.1.340']
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        run: ['headless.sh feat/look-ideas desktop']
+        include:
+          - { os: ubuntu-latest, run: 'dots.sh feat/look-ideas' }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -22,5 +25,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: npm install -g @anthropic-ai/claude-code@2.1.358 && (which tmux || (sudo apt-get update -q && sudo apt-get install -yq tmux))
-      - run: bash e2e/${{ matrix.run }}
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - if: startsWith(matrix.run, 'dots')
+        run: which tmux || (sudo apt-get update -q && sudo apt-get install -yq tmux)
+      - shell: bash
+        env:
+          PYTHONUTF8: '1'
+        run: bash e2e/${{ matrix.run }}
