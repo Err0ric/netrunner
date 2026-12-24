@@ -18,7 +18,7 @@ SRC=Err0ric/netrunner; [ "$REF" = main ] || SRC="$SRC#$REF"
 claude plugin marketplace add "$SRC"; claude plugin install netrunner@netrunner; claude plugin list
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 # The terminal has no card, so its dots never show: draw them there too, the presses unchanged.
-for f in $(find "$CLAUDE_CONFIG_DIR/plugins" -path '*netrunner/hooks/register.tsx'); do echo "patch $f"; sed -i 's/const dots = open$/const dots = true/; s/const button = Svg ? (/const button = true ? (/' $f; done
+for f in $(grep -rl 'const dots = open$' "$CLAUDE_CONFIG_DIR/plugins" --include=register.tsx); do echo "patch $f"; sed -i 's/const dots = open$/const dots = true/; s/const button = Svg ? (/const button = true ? (/' $f; done
 python3 e2e/mock_api.py 8799 & API=$!
 tmux new-session -d -s cc -x 150 -y 40 "cd $OUT/work && claude --plugin-dir $REPO/e2e/dotprobe --debug-file $OUT/debug.log 2>$OUT/stderr.log; echo EXIT; sleep 600"
 shot() { sleep "$2"; tmux capture-pane -p -t cc > $OUT/s.txt; echo "=================== $1"; grep -v '^ *$' $OUT/s.txt | tail -${3:-16}; }
@@ -36,7 +36,7 @@ P
   echo "click dot $1 at ${x:-?} ${y:-?}"
   tmux send-keys -t cc -l "$(printf '\033[<0;%s;%sM' $x $y)"; sleep .2; tmux send-keys -t cc -l "$(printf '\033[<0;%s;%sm' $x $y)"
 }
-shot start 9; tmux send-keys -t cc Escape; sleep 1
+shot start 9; tmux send-keys -t cc Escape; sleep 1; say '/filetree'; sleep 2; tmux send-keys -t cc Escape; sleep 1
 say 'hello'; shot reply 7
 dot 2; shot zero-day 1; shot zero-day-later 5
 dot 5; shot red-team 1; shot red-team-later 5

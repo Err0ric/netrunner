@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, feat/look-ideas]
+        run: ['dots.sh feat/look-ideas', 'headless.sh main sdk', 'headless.sh main desktop', 'headless.sh feat/look-ideas desktop', 'headless.sh main open']
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -23,4 +23,4 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code@2.1.358 && (which tmux || (sudo apt-get update -q && sudo apt-get install -yq tmux))
-      - run: bash e2e/dots.sh ${{ matrix.ref }}
+      - run: bash e2e/${{ matrix.run }}
