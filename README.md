@@ -44,6 +44,8 @@ In the Claude desktop app: click **+** next to the prompt box, then **Plugins**,
 
 One install brings everything: `netrunner-crew` (the crabs), [skins](https://github.com/hellosverre/claude-skins) (the transcript skins) and [filetree](https://github.com/data-goblin/claude-code-filetree) (a file tree in matching colors). All four live in this repository, so nothing is fetched from anywhere else. skins and filetree are MIT-licensed copies, reviewed before they were included: see [plugins/skins](plugins/skins/README.md) and [plugins/filetree](plugins/filetree/README.md).
 
+The file tree gives each file type its own colored icon in the desktop app, and the folder button beside its search box takes a path and goes there, in the app and the terminal. It needs Claude Code 2.1.347 or later.
+
 In a terminal, filetree's sidebar needs the fullscreen layout (`/tui fullscreen`, at least 110 columns); the desktop app docks it by itself. `/filetree` opens or closes it.
 
 ### Already have skins or filetree?
@@ -100,11 +102,11 @@ With `filetree` set to `match`, Netrunner sets filetree's `palette` to your vari
 
 | Variant | filetree `palette` |
 | --- | --- |
-| Packet Trace | `fg=#dae7e4 bg=#0b0f12 accent=#3ddcb4 muted=#869a96 urgent=#ff5c6c selection=#16302b hover=#131d22 jump=#9d8cff added=#9bd86a modified=#6cb8d6 renamed=#9d8cff add=#9bd86a del=#ff5c6c` |
-| Zero Day | `fg=#c8d3cc bg=#0b100d accent=#4af58a muted=#7a958a urgent=#ff3b5c selection=#173322 hover=#121a15 jump=#d77bff added=#7ee787 modified=#5ccfe6 renamed=#d77bff add=#7ee787 del=#ff3b5c` |
-| Cold Boot | `fg=#dce6f0 bg=#0a0f16 accent=#67e8f9 muted=#8394a8 urgent=#fb7185 selection=#16303a hover=#121a24 jump=#a5b4fc added=#86efac modified=#93c5fd renamed=#a5b4fc add=#86efac del=#fb7185` |
-| Black ICE | `fg=#e8e8e8 bg=#0a0a0b accent=#f2f2f2 muted=#8c8c8c urgent=#ff5c5c selection=#2a2a2c hover=#18181a jump=#bdbdbd added=#9bd86a modified=#c8c8c8 renamed=#bdbdbd add=#9bd86a del=#ff5c5c` |
-| Red Team | `fg=#f0dcdc bg=#0c0606 accent=#e0262f muted=#9a7f7f urgent=#ff4d4d selection=#3a1214 hover=#1c0d0d jump=#ff6f4d added=#9bd86a modified=#ff9a8a renamed=#ff6f4d add=#9bd86a del=#ff4d4d` |
+| Packet Trace | `fg=#dae7e4 bg=#0b0f12 accent=#3ddcb4 muted=#869a96 urgent=#ff5c6c selection=#16302b hover=#131d22 jump=#9d8cff added=#9bd86a untracked=#9bd86a modified=#6cb8d6 renamed=#9d8cff add=#9bd86a del=#ff5c6c` |
+| Zero Day | `fg=#c8d3cc bg=#0b100d accent=#4af58a muted=#7a958a urgent=#ff3b5c selection=#173322 hover=#121a15 jump=#d77bff added=#7ee787 untracked=#7ee787 modified=#5ccfe6 renamed=#d77bff add=#7ee787 del=#ff3b5c` |
+| Cold Boot | `fg=#dce6f0 bg=#0a0f16 accent=#67e8f9 muted=#8394a8 urgent=#fb7185 selection=#16303a hover=#121a24 jump=#a5b4fc added=#86efac untracked=#86efac modified=#93c5fd renamed=#a5b4fc add=#86efac del=#fb7185` |
+| Black ICE | `fg=#e8e8e8 bg=#0a0a0b accent=#f2f2f2 muted=#8c8c8c urgent=#ff5c5c selection=#2a2a2c hover=#18181a jump=#bdbdbd added=#9bd86a untracked=#9bd86a modified=#c8c8c8 renamed=#bdbdbd add=#9bd86a del=#ff5c5c` |
+| Red Team | `fg=#f0dcdc bg=#0c0606 accent=#e0262f muted=#9a7f7f urgent=#ff4d4d selection=#3a1214 hover=#1c0d0d jump=#ff6f4d added=#9bd86a untracked=#9bd86a modified=#ff9a8a renamed=#ff6f4d add=#9bd86a del=#ff4d4d` |
 
 ## Platforms
 
