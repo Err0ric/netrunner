@@ -1,18 +1,21 @@
 const lines = []
 let busy = false
+
+async function flush($) {
+  if (busy) return
+  busy = true
+  try { await $.fs.write('/tmp/e2e/probe.log', lines.join('\n') + '\n') } catch (err) { lines.push('write failed ' + err) }
+  busy = false
+}
+
+function note($, name, e) {
+  let s
+  try { s = JSON.stringify(e, (k, v) => (typeof v === 'string' && v.length > 160 ? v.slice(0, 160) + '~' : v)) } catch { s = '?' }
+  lines.push(`${new Date().toISOString().slice(11, 23)} ${name} ${String(s).slice(0, 1500)}`)
+  void flush($)
+}
+
 export function register(on) {
-  const flush = async $ => {
-    if (busy) return
-    busy = true
-    try { await $.fs.write('/tmp/e2e/probe.log', lines.join('\n') + '\n') } catch (err) { lines.push('write failed ' + err) }
-    busy = false
-  }
-  const note = ($, name, e) => {
-    let s
-    try { s = JSON.stringify(e, (k, v) => (typeof v === 'string' && v.length > 160 ? v.slice(0, 160) + '~' : v)) } catch { s = '?' }
-    lines.push(`${new Date().toISOString().slice(11, 23)} ${name} ${String(s).slice(0, 1500)}`)
-    void flush($)
-  }
   on('session.start', async ($, e, next) => {
     const r = await next(e)
     note($, 'session.start', e)

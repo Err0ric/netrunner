@@ -1,5 +1,5 @@
 """A stand-in for the Messages API: scripted answers, no network, no real key."""
-import json, sys, time, uuid
+import json, re, sys, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = open('/tmp/e2e/api.log', 'a', buffering=1)
@@ -28,10 +28,16 @@ def answer(body):
         if has_result: return [text('Subagent finished its part.')]
         if 'AGAIN' in last: return [text('Subagent answered again.')]
         if 'LEAVE-SHELL' in first: return [tool('Bash', {'command': 'sleep 100000', 'description': 'Left behind by the agent', 'run_in_background': True})]
-        return [tool('Bash', {'command': 'sleep 12', 'description': 'Agent works a bit'})]
+        return [tool('Bash', {'command': 'sleep 90' if 'LONG' in first else 'sleep 9', 'description': 'Agent works a bit'})]
+    everything = '\n'.join(users)
+    ids = re.findall(r'agentId: (\w+)', everything)
     if has_result: return [text('Main thread is done for now.')]
     if '<task-notification>' in last and 'SCENARIO' not in last: return [text('Noted the finished task.')]
     if 'SCENARIO bgshort' in last: return [tool('Bash', {'command': 'sleep 25', 'description': 'Short background job', 'run_in_background': True})]
+    if 'SCENARIO resume' in last: return [tool('SendMessage', {'to': ids[-1] if ids else 'none', 'summary': 'One more question', 'message': 'AGAIN please'})]
+    if 'SCENARIO kill' in last: return [tool('TaskStop', {'task_id': ids[-1] if ids else 'none'})]
+    if 'SCENARIO agent-long' in last: return [tool('Agent', {'description': 'Agent to be stopped', 'subagent_type': 'general-purpose', 'prompt': 'SUBAGENT-TASK LONG', 'run_in_background': True})]
+    if 'SCENARIO slow' in last: return [tool('Bash', {'command': 'sleep 40', 'description': 'Slow foreground job'})]
     if 'SCENARIO agent-plain' in last: return [tool('Agent', {'description': 'Plain probe agent', 'subagent_type': 'general-purpose', 'prompt': 'SUBAGENT-TASK plain', 'run_in_background': True})]
     if 'SCENARIO agent-stuck' in last: return [tool('Agent', {'description': 'Agent that leaves a shell', 'subagent_type': 'general-purpose', 'prompt': 'SUBAGENT-TASK LEAVE-SHELL', 'run_in_background': True})]
     return [text('Hello from the stand-in model.')]
