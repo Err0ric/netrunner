@@ -8,11 +8,12 @@ type Run = { argv: string[]; stdin: unknown }
 const world = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on: any,
-  { settings = {}, execPath, works = () => true }: { settings?: Record<string, unknown>; execPath?: string; works?: (claude: string) => boolean } = {},
+  { settings = {}, own = '/Applications/Some App/claude', works = () => true, os }: { settings?: Record<string, unknown>; own?: string; works?: (claude: string) => boolean; os?: string } = {},
 ) => {
   const runs: Run[] = []
   const writes: string[] = []
   const toasts: string[] = []
+  const asked: string[] = []
   mock.store(on)
   on('session.usage' as never, (() => ({ value: { rateLimits: [], context: { tokens: 0, window: 0 } } })) as never)
   on('session.model' as never, (() => ({ value: 'claude-opus-5-5' })) as never)
@@ -25,8 +26,14 @@ const world = (
     throw new Error(`no /config row with key ${e.key}`)
   }) as never)
   on('settings.read' as never, (() => ({ value: settings })) as never)
-  on('env.get' as never, ((_$: unknown, e: { name: string }) => ({ value: e.name === 'CLAUDE_CODE_EXECPATH' ? execPath : undefined })) as never)
+  on('env.get' as never, ((_$: unknown, e: { name: string }) => ({ value: e.name === 'OS' ? os : undefined })) as never)
+  on('process.hookEnv' as never, (() => ({ value: { CLAUDE_PID: '4242' } })) as never)
   on('process.run' as never, ((_$: unknown, e: { argv: string[]; init?: { stdin?: string } }) => {
+    // Asked which file process 4242 runs from.
+    if (!e.argv.includes('configure')) {
+      asked.push(e.argv[0] ?? '')
+      return { value: { exitCode: 0, stdout: `${own}\n`, stderr: '' } }
+    }
     runs.push({ argv: e.argv, stdin: JSON.parse(e.init?.stdin ?? 'null') })
     return { value: { exitCode: works(e.argv[0] ?? '') ? 0 : 1, stdout: '', stderr: '' } }
   }) as never)
@@ -34,7 +41,7 @@ const world = (
     toasts.push(e.text)
     return { value: undefined }
   }) as never)
-  return { runs, writes, toasts }
+  return { runs, writes, toasts, asked }
 }
 
 const both = { enabledPlugins: { 'netrunner@netrunner': true, 'filetree@netrunner': true } }
@@ -47,19 +54,36 @@ const pick = async ($: any, clock: { advance: (ms: number) => Promise<unknown> }
 
 test("an app's session, whose /config lists no plugin: the variant is saved through Claude Code itself", async ($, on) => {
   const clock = mock.clock(on)
-  const { runs, writes, toasts } = world(on, { settings: both, execPath: '/opt/claude' })
+  const { runs, writes, toasts } = world(on, { settings: both })
   await pick($, clock)
-  expect(runs).toEqual([{ argv: ['/opt/claude', 'plugin', 'configure', 'netrunner@netrunner', '--values-stdin'], stdin: { variant: 'red-team' } }])
+  expect(runs).toEqual([{ argv: ['claude', 'plugin', 'configure', 'netrunner@netrunner', '--values-stdin'], stdin: { variant: 'red-team' } }])
   expect(writes).toEqual([])
   expect(toasts).toEqual([])
 })
 
-test('the claude on the PATH is next when the first one fails', async ($, on) => {
+test("without a claude on the PATH, the session's own is used", async ($, on) => {
   const clock = mock.clock(on)
-  const { runs, toasts } = world(on, { settings: both, execPath: '/opt/claude', works: claude => claude === 'claude' })
+  const { runs, toasts, asked } = world(on, { settings: both, works: claude => claude !== 'claude' })
   await pick($, clock)
-  expect(runs.map(r => r.argv[0])).toEqual(['/opt/claude', 'claude'])
+  expect(runs.map(r => r.argv[0])).toEqual(['claude', '/Applications/Some App/claude'])
+  expect(asked).toEqual(['sh'])
   expect(toasts).toEqual([])
+})
+
+test('on Windows too', async ($, on) => {
+  const clock = mock.clock(on)
+  const own = 'C:\\Users\\me\\AppData\\claude.exe'
+  const { runs, asked } = world(on, { settings: both, own, os: 'Windows_NT', works: claude => claude !== 'claude' })
+  await pick($, clock)
+  expect(runs.map(r => r.argv[0])).toEqual(['claude', own])
+  expect(asked).toEqual(['powershell'])
+})
+
+test('a program that is not Claude Code is never started', async ($, on) => {
+  const clock = mock.clock(on)
+  const { runs } = world(on, { settings: both, own: '/usr/bin/node', works: () => false })
+  await pick($, clock)
+  expect(runs.map(r => r.argv[0])).toEqual(['claude'])
 })
 
 test('when nothing can save it, the message says what to type', async ($, on) => {
@@ -71,10 +95,10 @@ test('when nothing can save it, the message says what to type', async ($, on) =>
 
 test("the file tree's palette is saved the same way, and a person's own stays", { options: { variant: 'zero-day' } }, async ($, on) => {
   const clock = mock.clock(on)
-  const { runs } = world(on, { settings: both, execPath: '/opt/claude' })
+  const { runs } = world(on, { settings: both })
   await $.session.start({ source: 'startup', cwd: '/repo', surface: null, isInteractive: false } as never)
   await clock.advance(2000)
-  expect(runs).toEqual([{ argv: ['/opt/claude', 'plugin', 'configure', 'filetree@netrunner', '--values-stdin'], stdin: { palette: VARIANTS['zero-day'].filetree } }])
+  expect(runs).toEqual([{ argv: ['claude', 'plugin', 'configure', 'filetree@netrunner', '--values-stdin'], stdin: { palette: VARIANTS['zero-day'].filetree } }])
 })
 
 for (const [name, settings] of Object.entries({
@@ -84,7 +108,7 @@ for (const [name, settings] of Object.entries({
 })) {
   test(`nothing is saved over ${name}`, async ($, on) => {
     const clock = mock.clock(on)
-    const { runs } = world(on, { settings, execPath: '/opt/claude' })
+    const { runs } = world(on, { settings })
     await $.session.start({ source: 'startup', cwd: '/repo', surface: null, isInteractive: false } as never)
     await clock.advance(2000)
     expect(runs).toEqual([])

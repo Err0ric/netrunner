@@ -38,18 +38,38 @@ export async function saveAt($: EngineInterface, spot: Spot | null, field: strin
   }
   const byHand = 'type /reload-plugins, then try again'
   if (!spot) return byHand
-  // The Claude Code this session runs on, then the one on the PATH.
-  const own = await $.env.get('CLAUDE_CODE_EXECPATH').catch(() => undefined)
-  for (const claude of own ? [own, 'claude'] : ['claude']) {
-    try {
-      const done = await $.process.run([claude, 'plugin', 'configure', spot.id, '--values-stdin'], {
-        stdin: JSON.stringify({ [field]: value }),
-        timeoutMs: 20_000,
-      })
-      if (done.exitCode === 0) return undefined
-    } catch {
-      /* not there, or it can't start: the next one */
-    }
-  }
+  const argv = ['plugin', 'configure', spot.id, '--values-stdin']
+  const init = { stdin: JSON.stringify({ [field]: value }), timeoutMs: 20_000 }
+  if (await ran($, ['claude', ...argv], init)) return undefined
+  // Someone with the desktop app alone has no `claude` on the PATH: the one running this session.
+  const own = await ownClaude($)
+  if (own && (await ran($, [own, ...argv], init))) return undefined
   return byHand
+}
+
+async function ran($: EngineInterface, argv: string[], init: { stdin: string; timeoutMs: number }): Promise<boolean> {
+  try {
+    return (await $.process.run(argv, init)).exitCode === 0
+  } catch {
+    return false
+  }
+}
+
+/** The file this session's own Claude Code runs from, or null when the system won't say. */
+async function ownClaude($: EngineInterface): Promise<string | null> {
+  try {
+    const pid = (await $.process.hookEnv()).CLAUDE_PID ?? ''
+    if (!/^\d+$/.test(pid)) return null
+    const windows = (await $.env.get('OS')) === 'Windows_NT'
+    const { exitCode, stdout } = await $.process.run(
+      windows
+        ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).Path`]
+        : ['sh', '-c', 'readlink "/proc/$1/exe" 2>/dev/null || ps -o comm= -p "$1"', 'sh', pid],
+      { timeoutMs: 10_000 },
+    )
+    const path = stdout.trim()
+    return exitCode === 0 && /[\\/]claude[^\\/]*$/i.test(path) ? path : null
+  } catch {
+    return null
+  }
 }
