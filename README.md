@@ -14,7 +14,7 @@
 | **Black ICE** | Black and white; color only for errors, warnings and success |
 | **Red Team** | Red-black, deep crimson, ember highlights |
 
-Switch with the dots on the open cache card in the desktop app, or with the `variant` option (see Settings).
+Switch with `/netrunner <name>`, for example `/netrunner red-team`. It changes everything at once: the band, the transcript, the file tree and, in the desktop app, the whole window. `/netrunner` alone lists the five. The dots on the open cache card in the desktop app and the `variant` option (see Settings) do the same.
 
 ## What you get
 
@@ -87,7 +87,7 @@ Or in `~/.claude/settings.json` (Windows: `%USERPROFILE%\.claude\settings.json`)
 
 `netrunner-crew` has `autoOpen` (`off` by default, so the panel opens only from `×N` or `/crew`; `savvy` or `any` open it by itself), `finished` (`show` or `hide` finished agents) and `language` (`auto`, `en`, `ru`, `he`).
 
-To switch skins by hand: `/skin netrunner-black-ice` (or any other variant).
+To change only the transcript: `/skin netrunner-black-ice` (or any other variant). `/netrunner` and the name of the variant you are on puts it back.
 
 ### File tree colors
 

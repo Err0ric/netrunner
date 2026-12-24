@@ -206,5 +206,23 @@ export const isNetrunnerPalette = (value: string): boolean =>
 /** The variant an option names; Packet Trace for anything else. */
 export const variantOf = (id: unknown): Variant => VARIANTS[id as VariantId] ?? VARIANTS['packet-trace']
 
+/** A variant's name without the "Netrunner: " every skin label starts with. */
+export const shortName = (id: VariantId): string => VARIANTS[id].label.replace(/^Netrunner:\s*/, '')
+
+/**
+ * The variant someone means by what they typed after /netrunner: its id or its name in any
+ * case, with spaces, dashes or neither, or the start of just one of them. Null for anything
+ * else, a start that fits two included.
+ */
+export const variantNamed = (typed: string): VariantId | null => {
+  const bare = (s: string): string => s.toLowerCase().replace(/^netrunner[:\s-]*/, '').replace(/[^a-z]/g, '')
+  const want = bare(typed)
+  if (!want) return null
+  const exact = VARIANT_IDS.find(id => bare(id) === want)
+  if (exact) return exact
+  const starts = VARIANT_IDS.filter(id => bare(id).startsWith(want))
+  return starts.length === 1 ? (starts[0] ?? null) : null
+}
+
 /** The skins mod's name for a variant's skin. */
 export const skinName = (id: VariantId): string => `netrunner-${id}`

@@ -6,7 +6,7 @@ import {
   BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
   bandPx, cardSvg, chipSvg, costOf, fmtAge, fmtIdle, kindOf, leftChipSvg, pillSvg, priceOf, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
 } from './cache-art'
-import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, skinName, variantOf } from './palettes'
+import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, shortName, skinName, variantNamed, variantOf } from './palettes'
 import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
 import { lookFor, lookModeOf, sceneName, sceneSvg } from './look'
@@ -232,9 +232,6 @@ const settle = async ($: EngineInterface): Promise<void> => {
   if (await isIdle($)) await update($, working, () => false)
 }
 
-/** A variant's name without the "Netrunner: " every skin label starts with. */
-const shortName = (id: VariantId): string => VARIANTS[id].label.replace(/^Netrunner:\s*/, '')
-
 /**
  * Saves a picked variant as the `variant` option, as the /config menu would. A changed
  * option reloads the mod, so `register` and `session.start` run again with it: the band,
@@ -288,6 +285,14 @@ export const register: Register = (on, options) => {
         /* the app keeps its own look */
       }
     }
+    // A session that already has a command of this name must not cost the band its start.
+    await $.command
+      .register({
+        name: 'netrunner',
+        description: 'Switch every Netrunner color at once: the band, the transcript, the file tree and the app',
+        argumentHint: `[${VARIANT_IDS.join(' | ')}]`,
+      })
+      .catch(() => undefined)
     // The skins mod registers its tool as its own session starts: give it a moment.
     // filetree's rows are listed by then too.
     $.clock.after(1500, async () => {
@@ -304,6 +309,27 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render')
     })
     return next(e)
+  })
+
+  // /netrunner <variant>: the same switch as the card's dots and /config, by name.
+  on('command.run', { command: 'netrunner' }, async ($, e) => {
+    const typed = String(e.args ?? '').trim()
+    const names = VARIANT_IDS.map(id => `${id === variant ? '●' : '○'} ${id}`).join('\n')
+    if (!typed) return { text: `Netrunner is on ${shortName(variant)}. Switch with /netrunner <name>:\n${names}` }
+    const id = variantNamed(typed)
+    if (!id) return { text: `Netrunner has no variant called "${clip(typed, 40)}". Pick one of these:\n${names}` }
+    if (id !== variant) {
+      // Saving the option reloads this mod, so it waits until this answer is out.
+      $.clock.after(1, () => pickVariant($, id))
+      return { text: `Switching to ${shortName(id)}.` }
+    }
+    // Already on it: put back the parts that were changed by hand since, a /skin above all.
+    if (applySkin) {
+      await $.store.set('skinApplied', '').catch(() => undefined)
+      await syncSkins($, variant, true)
+    }
+    if (matchFiletree) await syncFiletree($, variant).catch(() => undefined)
+    return { text: `Netrunner is on ${shortName(variant)}.` }
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {

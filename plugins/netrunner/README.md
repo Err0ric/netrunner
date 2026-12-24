@@ -25,6 +25,8 @@ A dark cyber theme for Claude Code: the Claude desktop app's Code tab and the `c
 | **Black ICE** | Black and white; color only for errors, warnings and success |
 | **Red Team** | Red-black, deep crimson, ember highlights |
 
+Switch with `/netrunner <name>`, for example `/netrunner red-team`; `/netrunner` alone lists them.
+
 ## Install
 
 ```
