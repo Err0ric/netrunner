@@ -14,7 +14,7 @@ Part of the [Netrunner theme for Claude Code](../../README.md). A fork of savvy-
 - `mcp__netrunner-crew__progress`: an orchestrator reports the plan, phase and accepted tasks. Only the main session can.
 - `mcp__netrunner-crew__step`: a worker reports its own steps (`done`, `total`, `note`).
 
-Cost is a rough estimate from token counts and a built-in per-model price table (`PRICES` in `hooks/register.tsx`), not a bill.
+Cost is what Claude Code itself counts for each agent, on versions that report it. On older ones it is a rough estimate from token counts and a built-in price table (`PRICES` in `hooks/register.tsx`). Neither is a bill.
 
 ## Settings
 

@@ -42,7 +42,11 @@ useVariant('packet-trace')
 
 export const WORD: Record<Mode, string> = { warm: 'WARM', cold: 'COLD' }
 
-/** The prompt cache lives an hour after the last request that read or wrote it. */
+/**
+ * How long the prompt cache lives after the last request that read or wrote it, when Claude
+ * Code doesn't say: an hour, as on a subscription. API billing and usage credits get five
+ * minutes, which Claude Code 2.1.333 and later reports (see `CacheFacts.ttlMs`).
+ */
 export const TTL_MIN = 60
 export const TTL_MS = TTL_MIN * 60 * 1000
 
@@ -60,26 +64,41 @@ export const kindOf = (columns: number): Kind => (columns >= WIDE_AT ? 'wide' : 
  */
 export const bandPx = (columns: number): number => (columns + 5) * 12
 
-// $ per million tokens: input, and the cache read. The 1-hour cache write is 2 times
-// input. Haiku 5.5 is $0.10 up to 100K tokens and $0.50 above; long sessions use the
-// higher rate.
+// $ per million tokens: input, and the cache read, at list price. The first row that matches
+// a model id wins. Older releases are named; the last row of each family has no version, so
+// a release newer than this table gets the newest known price instead of an old one.
+// `ALONE` ends a pattern for a release with no minor number (claude-opus-5, dated or not).
+// Haiku 5.5 is $0.10 up to 100K tokens and $0.50 above; long sessions use the higher rate.
+const ALONE = '(?!-\\d{1,2}(?!\\d))'
 export type Model = { id: string; NAME: string; input: number; read: number }
-export const MODELS: Model[] = [
-  { id: 'fable', NAME: 'FABLE', input: 10, read: 0.25 },
-  { id: 'opus', NAME: 'OPUS', input: 4, read: 0.2 },
-  { id: 'sonnet', NAME: 'SONNET', input: 2, read: 0.2 },
-  { id: 'haiku', NAME: 'HAIKU', input: 0.5, read: 0.05 },
+const PRICED: [RegExp, Model][] = [
+  [new RegExp(`(fable|mythos)-5${ALONE}`), { id: 'fable', NAME: 'FABLE', input: 10, read: 1 }],
+  [/(fable|mythos)-5-1(?!\d)/, { id: 'fable', NAME: 'FABLE', input: 10, read: 0.25 }],
+  [/fable|mythos/, { id: 'fable', NAME: 'FABLE', input: 8, read: 0.2 }],
+  [new RegExp(`opus-4|opus-5${ALONE}`), { id: 'opus', NAME: 'OPUS', input: 5, read: 0.5 }],
+  [/opus/, { id: 'opus', NAME: 'OPUS', input: 4, read: 0.2 }],
+  [/sonnet-4/, { id: 'sonnet', NAME: 'SONNET', input: 3, read: 0.3 }],
+  [new RegExp(`sonnet-5${ALONE}`), { id: 'sonnet', NAME: 'SONNET', input: 2, read: 0.2 }],
+  [/sonnet/, { id: 'sonnet', NAME: 'SONNET', input: 2, read: 0.1 }],
+  [/haiku-4/, { id: 'haiku', NAME: 'HAIKU', input: 1, read: 0.1 }],
+  [/haiku/, { id: 'haiku', NAME: 'HAIKU', input: 0.5, read: 0.05 }],
 ]
 
-/** Which row of MODELS a model id belongs to, or null for one the card doesn't price. */
-export const familyOf = (model: string | null | undefined): string | null => {
+/** The price row a model id belongs to, or null for one the card doesn't price. */
+export const priceOf = (model: string | null | undefined): Model | null => {
   const m = (model ?? '').toLowerCase()
-  return MODELS.find(x => m.includes(x.id))?.id ?? null
+  return PRICED.find(([re]) => re.test(m))?.[1] ?? null
 }
 
-export const coldCost = (m: Model, tokens: number): number => (tokens / 1e6) * m.input * 2
+/** The card's four columns: each family at its newest price. */
+export const MODELS: Model[] = ['fable', 'opus', 'sonnet', 'haiku'].flatMap(id => priceOf(id) ?? [])
+
+/** What a cache write costs against plain input: 2 times for the 1-hour cache, 1.25 for the 5-minute one. */
+const writeRate = (ttlMin: number): number => (ttlMin >= TTL_MIN ? 2 : 1.25)
+export const coldCost = (m: Model, tokens: number, ttlMin: number = TTL_MIN): number => (tokens / 1e6) * m.input * writeRate(ttlMin)
 export const warmCost = (m: Model, tokens: number): number => (tokens / 1e6) * m.read
-export const costOf = (m: Model, mode: Mode, tokens: number): number => (mode === 'cold' ? coldCost(m, tokens) : warmCost(m, tokens))
+export const costOf = (m: Model, mode: Mode, tokens: number, ttlMin: number = TTL_MIN): number =>
+  mode === 'cold' ? coldCost(m, tokens, ttlMin) : warmCost(m, tokens)
 export const usd = (n: number): string => '$' + n.toFixed(2)
 export const tok = (n: number): string => (n >= 1e6 ? `${Number((n / 1e6).toFixed(1))}M` : `${Math.round(n / 1000)}k`)
 
@@ -97,17 +116,17 @@ export type CacheView = {
   mode: Mode
   /** How long since the last request, written out: 3d 9h, 18m. */
   idle: string
-  /** The same in whole minutes, for the warm countdown. */
-  idleMin: number
+  /** Whole minutes until the cache goes cold; 0 once it has. */
+  leftMin: number
+  /** How long the cache lives after a request, in minutes: 60 or 5. */
+  ttlMin: number
   /** Context the next request re-sends. */
   tokens: number
   /** The model's context window. */
   window: number
-  /** This session's MODELS id, or null when the model isn't priced. */
-  mine: string | null
+  /** This session's own price row, or null when the model isn't priced. */
+  mine: Model | null
 }
-
-export const mineModel = (v: CacheView): Model | undefined => MODELS.find(m => m.id === v.mine)
 
 // ---------- SVG helpers ----------
 export const svgDoc = (w: number, h: number, body: string): string =>
@@ -194,18 +213,22 @@ const PULSE =
   '@media (prefers-reduced-motion: reduce){.p{animation:none}}</style>'
 
 /** The WAITING chip: a rounded pill with a pulsing dot so it reads as alive. */
-export const waitChipSvg = (): { source: string; w: number; h: number } => {
+export const waitChipSvg = (): { source: string; w: number; h: number } => dotChip('WAITING', WAIT, INK, true)
+
+/** The LEFT RUNNING chip: the same pill, dim and still, for work nobody is likely waiting on. */
+export const leftChipSvg = (): { source: string; w: number; h: number } => dotChip('LEFT RUNNING', EMPTY, MUTED, false)
+
+const dotChip = (word: string, fill: string, ink: string, isAlive: boolean): { source: string; w: number; h: number } => {
   const size = 11
-  const word = 'WAITING'
   const lead = 12
   const w = Math.round(word.length * size * 0.8 + size * 1.24) + lead
   const h = Math.round(size * 1.65)
   const body =
-    PULSE +
-    `<rect width="${w}" height="${h}" rx="${h / 2}" fill="${WAIT}"/>` +
-    `<circle class="p" cx="${h / 2 + 1}" cy="${h / 2}" r="3" fill="${INK}"/>` +
+    (isAlive ? PULSE : '') +
+    `<rect width="${w}" height="${h}" rx="${h / 2}" fill="${fill}"/>` +
+    `<circle${isAlive ? ' class="p"' : ''} cx="${h / 2 + 1}" cy="${h / 2}" r="3" fill="${ink}"/>` +
     `<text x="${lead + (w - lead) / 2}" y="${h / 2 + size * 0.36}" font-size="${size}" font-weight="700" letter-spacing="1"` +
-    ` text-anchor="middle" fill="${INK}">${word}</text>`
+    ` text-anchor="middle" fill="${ink}">${word}</text>`
   return { source: svgDoc(w, h, body), w, h }
 }
 
@@ -253,11 +276,12 @@ export const sweepSvg = (w: number): string => {
   )
 }
 
-/** How long something has been in flight: "<1m", "16m", "1h 05m". */
+/** How long something has been in flight: "<1m", "16m", "1h 05m", "2d 3h". */
 export const fmtAge = (ms: number): string => {
   const m = Math.floor(Math.max(0, ms) / 60000)
   if (m < 1) return '<1m'
   if (m < 60) return `${m}m`
+  if (m >= 48 * 60) return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
 
@@ -298,13 +322,13 @@ export const cardSvg = (v: CacheView, kind: Kind, W: number): { source: string; 
     g += pill(x0, x1, ly, EMPTY)
     if (cold) {
       g += pill(x0, x1, ly, ICE)
-      g += t(x, y + k.cap, 'warm 1h', { size: 12, w: 600, fill: FIRE })
+      g += t(x, y + k.cap, v.ttlMin >= TTL_MIN ? 'warm 1h' : `warm ${v.ttlMin}m`, { size: 12, w: 600, fill: FIRE })
       g += t(x1 + 5, y + k.cap, 'cold now', { size: 12, w: 600, fill: ICE, anchor: 'end' })
     } else {
-      const now = x0 + (x1 - x0) * Math.min(1, v.idleMin / TTL_MIN)
+      const now = x0 + (x1 - x0) * Math.min(1, 1 - v.leftMin / v.ttlMin)
       g += pill(x0, Math.max(x0 + 1, now), ly, FIRE)
       g += t(x, y + k.cap, 'last reply', { size: 12, w: 500 })
-      g += t(x1 + 5, y + k.cap, `cold in ${Math.max(0, TTL_MIN - v.idleMin)}m`, { size: 12, w: 600, fill: ICE, anchor: 'end' })
+      g += t(x1 + 5, y + k.cap, `cold in ${v.leftMin}m`, { size: 12, w: 600, fill: ICE, anchor: 'end' })
     }
     return g
   }
@@ -331,16 +355,18 @@ export const cardSvg = (v: CacheView, kind: Kind, W: number): { source: string; 
       ? { lab: 24, base: 100, tall: 42, chip: 58, price: 88, name: 102 }
       : { lab: 30, base: 116, tall: 56, chip: 70, price: 104, name: 120 }
     let g = t(x, y + k.lab, cold ? 'NEXT MESSAGE COSTS' : 'NEXT MESSAGE COSTS, CACHED', { ls: 1.4 })
-    const top = Math.max(...MODELS.map(m => coldCost(m, v.tokens)))
-    MODELS.forEach((m, i) => {
-      const mine = m.id === v.mine
-      const share = top > 0 ? costOf(m, mode, v.tokens) / top : 0
+    // This session's column shows its own release's price, which an older release can differ in.
+    const columns = MODELS.map(m => (v.mine?.id === m.id ? v.mine : m))
+    const top = Math.max(...columns.map(m => coldCost(m, v.tokens, v.ttlMin)))
+    columns.forEach((m, i) => {
+      const mine = m.id === v.mine?.id
+      const share = top > 0 ? costOf(m, mode, v.tokens, v.ttlMin) / top : 0
       const bx = x + i * colW + 6
       const fillH = Math.max(6, Math.round(share * k.tall))
       g += `<rect x="${bx}" y="${y + k.base - k.tall}" width="10" height="${k.tall}" rx="5" fill="${EMPTY}"/>`
       g += `<rect x="${bx}" y="${y + k.base - fillH}" width="10" height="${fillH}" rx="5" fill="${mine ? HUEM : MUTED}"/>`
       if (mine) g += chipShapes(bx + 24, y + k.chip, 'YOU', HUEM, 10, 0.8).svg
-      g += t(bx + 24, y + k.price, usd(costOf(m, mode, v.tokens)), { size: 17, w: mine ? 700 : 500, fill: mine ? TEXT : MUTED })
+      g += t(bx + 24, y + k.price, usd(costOf(m, mode, v.tokens, v.ttlMin)), { size: 17, w: mine ? 700 : 500, fill: mine ? TEXT : MUTED })
       g += t(bx + 24, y + k.name, m.NAME, { size: 11, w: 700, fill: mine ? HUEM : MUTED, ls: 0.8 })
     })
     return g
@@ -376,6 +402,6 @@ export const cardSvg = (v: CacheView, kind: Kind, W: number): { source: string; 
   const body = `<rect width="${W}" height="${h}" rx="10" fill="${BG}"/><g transform="translate(0 ${CARD_TOP})">` + hline(0) + g + '</g>'
   const alt = cold
     ? `Cache cold. Idle ${v.idle}. Next message re-caches ${tok(v.tokens)} tokens.`
-    : `Cache warm. Goes cold in ${Math.max(0, TTL_MIN - v.idleMin)} minutes. ${tok(v.tokens)} tokens cached.`
+    : `Cache warm. Goes cold in ${v.leftMin} minutes. ${tok(v.tokens)} tokens cached.`
   return { source: svgDoc(W, h, body), w: W, h, alt }
 }
