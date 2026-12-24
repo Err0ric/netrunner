@@ -22,7 +22,7 @@ export type CrewRow = { count: number; source: string; w: number; h: number; hea
 
 declare module 'claude-code' {
   interface PluginState {
-    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; held: WaitItem[]; working: boolean; split: boolean }
+    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; held: WaitItem[]; working: boolean; turnAt: number | null; split: boolean }
     // Read only: netrunner-crew's published row.
     'netrunner-crew': { row: CrewRow | null }
   }

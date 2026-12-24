@@ -44,6 +44,8 @@ jobs:
           claude plugin validate plugins/netrunner-crew
           claude plugin validate plugins/skins
           claude plugin validate plugins/filetree
+      - name: The light on the network map lies on the drawn links
+        run: node .github/check-live-map.mjs
       - name: netrunner tests on this OS
         run: claude plugin test plugins/netrunner
       - name: netrunner-crew tests on this OS

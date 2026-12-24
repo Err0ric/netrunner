@@ -3,13 +3,16 @@ import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { CacheFacts, CrewRow, Fold, WaitItem, Window } from '../types'
 import {
-  BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
+  BG, BLUE, DIM, EMPTY, GLOW, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
   bandPx, cardSvg, chipSvg, costOf, fmtAge, fmtIdle, kindOf, leftChipSvg, pillSvg, priceOf, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
 } from './cache-art'
-import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, skinName, variantOf } from './palettes'
+import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, shortName, skinName, variantNamed, variantOf } from './palettes'
 import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
-import { lookFor, lookModeOf, sceneName, sceneSvg } from './look'
+import { LINK_W, READOUT_H, READOUT_W } from './readout'
+import type { ReadoutMode, ReadoutProps } from './readout'
+import { saveAt, spotOf } from './save'
+import { liveValues, lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
 
 // Netrunner: a band above the prompt with pill bars for how much of each usage window
 // is USED (7-day, then 5-hour; amber at 60%, red with HIGH at 85%), the prompt cache
@@ -87,12 +90,16 @@ const CELLS = 10
 const TIGHT_CELLS = 6
 const WARN_AT = 60
 const HIGH_AT = 85
+/** Work that waits by design or ends by itself, however long it takes: never LEFT RUNNING. */
+const ENDS_ITSELF = ['cron', 'subagent', 'workflow']
 /**
  * How long background work counts as something the session is waiting on. Past this it is
  * more likely forgotten (a dev server, a command that never ends), so the band says LEFT
  * RUNNING, dim, and stops the sweep.
  */
 const LEFT_AFTER_MS = 2 * 60 * 60 * 1000
+/** Whether work in flight has gone on so long that it is probably forgotten. */
+const isLeftAt = (w: WaitItem, now: number): boolean => !ENDS_ITSELF.includes(w.kind ?? '') && now - w.since >= LEFT_AFTER_MS
 /** How often the band redraws, so the countdown and the warm-to-cold flip stay current. */
 const TICK_MS = 30_000
 
@@ -118,6 +125,8 @@ const held = atom({ plugin: 'netrunner', key: 'held' } as const, [] as WaitItem[
 // `isWorking` prop says the same, but the desktop app can hand the band false for
 // the whole turn, which left the sweep off there; this keeps it running.
 const working = atom({ plugin: 'netrunner', key: 'working' } as const, false as boolean)
+// When that turn began, for the readout beside the prompt.
+const turnAt = atom({ plugin: 'netrunner', key: 'turnAt' } as const, null as number | null)
 
 type TaskLike = { id?: string; type?: string; description?: string; command?: string; name?: string; agent_type?: string }
 type CronLike = { id?: string; recurring?: boolean }
@@ -232,39 +241,29 @@ const settle = async ($: EngineInterface): Promise<void> => {
   if (await isIdle($)) await update($, working, () => false)
 }
 
-/** A variant's name without the "Netrunner: " every skin label starts with. */
-const shortName = (id: VariantId): string => VARIANTS[id].label.replace(/^Netrunner:\s*/, '')
-
 /**
  * Saves a picked variant as the `variant` option, as the /config menu would. A changed
  * option reloads the mod, so `register` and `session.start` run again with it: the band,
  * the app's look, the network map and the transcript skin all follow from there.
  */
 export const pickVariant = async ($: EngineInterface, id: VariantId): Promise<void> => {
-  const rows = await $.config.list().catch(() => [])
-  const key = rows.find(r => /^netrunner(@[^.]+)?\.variant$/.test(r.key))?.key ?? 'netrunner.variant'
-  const r = (await $.config.set({ key, value: id }).catch((err: unknown) => ({
-    deny: err instanceof Error ? err.message : String(err),
-  }))) as { deny?: string }
-  if (r.deny) void $.ui.toast(`Netrunner: ${shortName(id)} not saved: ${r.deny}`)
+  const why = await saveAt($, await spotOf($, 'netrunner', 'variant'), 'variant', id)
+  if (why) void $.ui.toast(`Netrunner: ${shortName(id)} not saved: ${why}`)
 }
 
 /**
  * Points the filetree mod's `palette` option at the variant's line, so its folders and
- * git colors follow the theme. Only when filetree is installed (its row is listed), and
- * only over an empty palette or one Netrunner wrote: a palette of the person's own stays.
+ * git colors follow the theme. Only when filetree is installed and on, and only over an empty palette or one Netrunner wrote: a palette of the person's own stays.
  * The write reloads filetree, which redraws with it.
  */
 export const syncFiletree = async ($: EngineInterface, variant: VariantId): Promise<'set' | 'same' | 'kept' | 'absent'> => {
-  const rows = await $.config.list().catch(() => [])
-  const row = rows.find(r => /^filetree(@[^.]+)?\.palette$/.test(r.key))
-  if (!row || row.isLocked) return 'absent'
+  const spot = await spotOf($, 'filetree', 'palette')
+  if (!spot || spot.isLocked) return 'absent'
   const want = VARIANTS[variant].filetree
-  const now = typeof row.value === 'string' ? row.value : ''
+  const now = typeof spot.value === 'string' ? spot.value : ''
   if (now === want) return 'same'
   if (!isNetrunnerPalette(now)) return 'kept'
-  const r = (await $.config.set({ key: row.key, value: want }).catch(() => ({ deny: 'failed' }))) as { deny?: string }
-  return r.deny ? 'kept' : 'set'
+  return (await saveAt($, spot, 'palette', want)) ? 'kept' : 'set'
 }
 
 export const register: Register = (on, options) => {
@@ -273,21 +272,40 @@ export const register: Register = (on, options) => {
   const applySkin = options.skin !== 'keep'
   const matchFiletree = options.filetree !== 'off'
   const lookMode = lookModeOf(options.look)
+  const messageMode = messageModeOf(options.messages)
+  const showReadout = options.readout !== 'hide'
   const scene = lookMode === 'off' ? '' : sceneSvg(variantOf(variant).look, lookMode === 'still')
+
+  const live = liveValues(variantOf(variant).look)
 
   on('session.start', async ($, e, next) => {
     // The whole app's look (desktop and mobile): the variant's surfaces and the network map.
     if (lookMode !== 'off') {
-      const { look, problems } = lookFor(variantOf(variant))
+      const { look, problems } = lookFor(variantOf(variant), messageMode)
       const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
       if (unpainted !== undefined) void $.ui.toast(`Netrunner: ${unpainted}`)
       // A host that can't take a look must not cost the band its start.
       try {
         await $.theme.set(look)
       } catch {
-        /* the app keeps its own look */
+        // Claude Code before 2.1.329 takes no message style and refuses the whole look over
+        // it: the colors and the map go in again without it.
+        const { style: _style, ...plain } = look
+        try {
+          await $.theme.set(plain)
+        } catch {
+          /* the app keeps its own look */
+        }
       }
     }
+    // A session that already has a command of this name must not cost the band its start.
+    await $.command
+      .register({
+        name: 'netrunner',
+        description: 'Switch every Netrunner color at once: the band, the transcript, the file tree and the app',
+        argumentHint: `[${VARIANT_IDS.join(' | ')}]`,
+      })
+      .catch(() => undefined)
     // The skins mod registers its tool as its own session starts: give it a moment.
     // filetree's rows are listed by then too.
     $.clock.after(1500, async () => {
@@ -306,12 +324,43 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // /netrunner <variant>: the same switch as the card's dots and /config, by name.
+  on('command.run', { command: 'netrunner' }, async ($, e) => {
+    const typed = String(e.args ?? '').trim()
+    const names = VARIANT_IDS.map(id => `${id === variant ? '●' : '○'} ${id}`).join('\n')
+    if (!typed) return { text: `Netrunner is on ${shortName(variant)}. Switch with /netrunner <name>:\n${names}` }
+    const id = variantNamed(typed)
+    if (!id) return { text: `Netrunner has no variant called "${clip(typed, 40)}". Pick one of these:\n${names}` }
+    if (id !== variant) {
+      // Saving the option reloads this mod, so it waits until this answer is out.
+      $.clock.after(1, () => pickVariant($, id))
+      return { text: `Switching to ${shortName(id)}.` }
+    }
+    // Already on it: put back the parts that were changed by hand since, a /skin above all.
+    if (applySkin) {
+      await $.store.set('skinApplied', '').catch(() => undefined)
+      await syncSkins($, variant, true)
+    }
+    if (matchFiletree) await syncFiletree($, variant).catch(() => undefined)
+    return { text: `Netrunner is on ${shortName(variant)}.` }
+  })
+
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
     if (!scene || (e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.scene !== sceneName(variantOf(variant))) {
       return next(e)
     }
-    const { Svg } = $.ui.resolve(e)
-    return <Svg source={scene} alt="A sparse network map with packets drifting slowly between nodes" isInteractive />
+    const ui = $.ui.resolve(e)
+    const { Svg } = ui
+    const drawing = <Svg source={scene} alt="A sparse network map with packets drifting slowly between nodes" isInteractive />
+    // The map answers the pointer on a desktop that plays shaders (Claude Code 2.1.326 and
+    // later). `still` holds that too.
+    if (lookMode !== 'animated' || e.surface !== 'desktop' || !('Shader' in ui)) return drawing
+    const { Shader } = ui
+    return (
+      <Shader module="./live.ts" values={live}>
+        {drawing}
+      </Shader>
+    )
   })
 
   on('session.measure', async ($, e, next) => {
@@ -374,6 +423,8 @@ export const register: Register = (on, options) => {
       if (list.length > 0) await update($, held, () => list)
       await update($, waiting, () => [])
       await update($, working, () => true)
+      const now = await $.clock.now()
+      await update($, turnAt, () => now)
     }
     return next(e)
   })
@@ -408,6 +459,30 @@ export const register: Register = (on, options) => {
     const lastAt = !c || now - c.lastAt > e.durationMs ? now : c.lastAt
     await measure($, lastAt, e.usage?.model ?? null)
     return r
+  })
+
+  // Beside the prompt: busy, waiting or idle in one fixed spot, whatever the band above
+  // holds. The terminal has this place in its fullscreen layout, the desktop app in the
+  // free gutter beside the message box. Work left running for hours is not waited on, so it
+  // reads idle here, as the band's dim LEFT RUNNING says.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (!showReadout || e.props.maxColumns < LINK_W) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const now = await $.clock.now()
+    const waits = (await read($, waiting)).filter(w => !isLeftAt(w, now))
+    const heard = await read($, working)
+    const busy = Boolean(e.props.isWorking) || heard
+    const mode: ReadoutMode = busy ? 'busy' : waits.length > 0 ? 'waiting' : 'idle'
+    // A turn whose start this mod missed has no known age: BUSY stands alone.
+    const since = busy ? (heard ? await read($, turnAt) : null) : waits.length > 0 ? Math.min(...waits.map(w => w.since)) : null
+    const narrow = e.props.maxColumns < READOUT_W
+    const colors: ReadoutProps['colors'] = { accent: WAIT, glow: GLOW, dim: DIM, text: TEXT, muted: MUTED }
+    const props: ReadoutProps & { narrow: boolean } = { mode, since, at: now, colors, narrow }
+    return (
+      <Box key="readout" flexDirection="column">
+        <Client key="netrunner-readout" module="./beside.tsx" props={props} width={narrow ? LINK_W : READOUT_W} height={READOUT_H} />
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -467,7 +542,7 @@ export const register: Register = (on, options) => {
     // waiting, dim and still. A scheduled wake-up waits by design, and agents and workflows
     // end by themselves, however long they take.
     const all = await read($, waiting)
-    const isLeft = (w: WaitItem): boolean => !['cron', 'subagent', 'workflow'].includes(w.kind ?? '') && now - w.since >= LEFT_AFTER_MS
+    const isLeft = (w: WaitItem): boolean => isLeftAt(w, now)
     const current = all.filter(w => !isLeft(w))
     const leftOnly = current.length === 0 && all.length > 0
     const waits = [...current, ...all.filter(isLeft)]

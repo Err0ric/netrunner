@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { RETIRED_FILETREE, VARIANTS } from './palettes'
+import { RETIRED_FILETREE, VARIANTS, untrackedless } from './palettes'
 
 const KEY = 'filetree.palette'
 const start = { source: 'startup', cwd: '/repo', surface: 'desktop', isInteractive: true }
@@ -52,6 +52,15 @@ test('the Black ICE line from before 1.3.0 counts as Netrunner\'s own', { option
   const writes = world(on, RETIRED_FILETREE[0])
   await run($ as never, clock)
   expect(writes).toEqual([`${KEY}=${VARIANTS['black-ice'].filetree}`])
+})
+
+test("a line from before 1.7.0, without a color for untracked files, counts as Netrunner's own", { options: { variant: 'red-team' } }, async ($, on) => {
+  const clock = mock.clock(on)
+  const old = untrackedless(VARIANTS['packet-trace'].filetree)
+  expect(old).not.toContain('untracked')
+  const writes = world(on, old)
+  await run($ as never, clock)
+  expect(writes).toEqual([`${KEY}=${VARIANTS['red-team'].filetree}`])
 })
 
 test('a palette already matching the variant is not written again', { options: { variant: 'cold-boot' } }, async ($, on) => {

@@ -71,7 +71,7 @@
     {
       "name": "filetree",
       "source": "./plugins/filetree",
-      "description": "An IDE-style file tree for Claude Code by Kurt Buhler (MIT), the copy included in Netrunner: a docked pane that shows what Claude reads, writes and commits and where, with git status, search, preview, diff and a treemap. /filetree opens it. With the netrunner plugin its colors follow the theme variant. This copy also shows activity in other git worktrees of the same repository. Taken at commit 56de6f0.",
+      "description": "An IDE-style file tree for Claude Code by Kurt Buhler (MIT), the copy included in Netrunner: a docked pane that shows what Claude reads, writes and commits and where, with git status, search, preview, diff and a treemap. /filetree opens it. With the netrunner plugin its colors follow the theme variant. This copy also shows activity in other git worktrees of the same repository. Taken at commit a952fb2.",
       "category": "themes",
       "displayName": "File Tree (Netrunner copy)"
     }

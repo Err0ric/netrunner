@@ -12,6 +12,11 @@ export type LookMode = 'animated' | 'still' | 'off'
 
 export const lookModeOf = (v: unknown): LookMode => (v === 'still' || v === 'off' ? v : 'animated')
 
+/** Whether messages take the variant's bubble and font, or keep the app's own. */
+export type MessageMode = 'variant' | 'app'
+
+export const messageModeOf = (v: unknown): MessageMode => (v === 'app' ? 'app' : 'variant')
+
 /** The scene name `$.theme.set` carries, so the Backdrop hook knows its own. */
 export const sceneName = (v: Variant): string => `netrunner-${v.id}`
 
@@ -94,8 +99,15 @@ ${still ? hold : ''}
 </svg>`
 }
 
+/** live.ts's colors for a variant: the links and the packets on them, each lane 0 to 1. */
+export function liveValues(look: AppLook): Record<'lr' | 'lg' | 'lb' | 'pr' | 'pg' | 'pb', number> {
+  const lane = (hex: string, i: number): number => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255
+  const { link, packet } = look.scene
+  return { lr: lane(link, 0), lg: lane(link, 1), lb: lane(link, 2), pr: lane(packet, 0), pg: lane(packet, 1), pb: lane(packet, 2) }
+}
+
 /** The variant's look for `$.theme.set`, and the contrast lines makeColors found. */
-export function lookFor(v: Variant): { look: ThemeSetArgs; problems: string[] } {
+export function lookFor(v: Variant, messages: MessageMode = 'app'): { look: ThemeSetArgs; problems: string[] } {
   const { surfaces, text, roles } = v.look
   const { theme, problems } = makeColors({
     label: v.label,
@@ -115,10 +127,14 @@ export function lookFor(v: Variant): { look: ThemeSetArgs; problems: string[] } 
       },
     },
   })
+  // A session opened in its own desktop window: its title bar takes a little of the accent.
+  // The app decides how much; versions that don't know the name keep their gray bar.
+  theme.inputs.dark = { ...theme.inputs.dark, 'bg-title-bar': roles.accent as `#${string}` }
   return {
     look: {
       colors: theme,
       backdrop: { scene: sceneName(v), glass: { blur: 14, tint: surfaces[0], opacity: 0.72 } },
+      ...(messages === 'variant' ? { style: v.messages } : {}),
     },
     problems,
   }
