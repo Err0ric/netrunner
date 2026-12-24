@@ -400,29 +400,36 @@ const tierModel = (tier: string): string => {
 // "Opus 5.5 · low" for a run, or just the model when no effort was seen.
 const runModel = (a: AgentRun): string => (a.effort ? `${modelName(a.model)} · ${effortWord(a.effort)}` : modelName(a.model))
 
-// USD per million tokens: input, output, cache read, cache write. The first row that
-// matches a model id wins, so a release sits above its family.
-// The engine reports tokens, not money, so the panel's cost is an estimate. It reports
-// one cache-write count with no split by lifetime; writes are priced at the 1-hour
-// rate (2x input), which is what Claude Code writes on a subscription.
-type Price = [input: number, output: number, cacheRead: number, cacheWrite: number]
+// USD per million tokens at list price: input, output, cache read. The first row that matches
+// a model id wins. Older releases are named; the last row of each family has no version, so a
+// release newer than this table gets the newest known price instead of an old one. `ALONE`
+// ends a pattern for a release with no minor number (claude-opus-5, dated or not).
+// Claude Code 2.1.358 reports each agent's own cost, which is used when it is there
+// (see `engineCost`); this table prices the runs of versions that report only tokens.
+type Price = [input: number, output: number, cacheRead: number]
 
+const ALONE = '(?!-\\d{1,2}(?!\\d))'
 const PRICES: [RegExp, Price][] = [
-  [/(fable|mythos)-5-1/, [10, 50, 0.25, 20]],
-  [/fable|mythos/, [10, 50, 1, 20]],
-  [/opus-5-5/, [4, 20, 0.2, 8]],
-  [/opus/, [5, 25, 0.5, 10]],
-  [/sonnet-5-5/, [2, 10, 0.1, 4]],
-  [/sonnet-5/, [2, 10, 0.2, 4]],
-  [/sonnet/, [3, 15, 0.3, 6]],
-  [/haiku-5-5/, [0.1, 0.5, 0.01, 0.2]],
-  [/haiku/, [1, 5, 0.1, 2]],
+  [new RegExp(`(fable|mythos)-5${ALONE}`), [10, 50, 1]],
+  [/(fable|mythos)-5-1(?!\d)/, [10, 50, 0.25]],
+  [/fable|mythos/, [8, 40, 0.2]],
+  [new RegExp(`opus-4|opus-5${ALONE}`), [5, 25, 0.5]],
+  [/opus/, [4, 20, 0.2]],
+  [/sonnet-4/, [3, 15, 0.3]],
+  [new RegExp(`sonnet-5${ALONE}`), [2, 10, 0.2]],
+  [/sonnet/, [2, 10, 0.1]],
+  [/haiku-4/, [1, 5, 0.1]],
+  [/haiku/, [0.1, 0.5, 0.01]],
 ]
+
+// A cache write against plain input. Subagents get the 5-minute cache, on a subscription
+// too, unless `subagentPromptCacheTtl` says otherwise.
+const WRITE_RATE = 1.25
 
 // Haiku 5.5 is priced by prompt length: a request whose prompt (input, cache reads and
 // cache writes together) is over 100,000 tokens pays these prices instead.
 const HAIKU_LONG_PROMPT = 100_000
-const HAIKU_LONG: Price = [0.5, 2.5, 0.05, 1]
+const HAIKU_LONG: Price = [0.5, 2.5, 0.05]
 
 type Usage = {
   input_tokens: number
@@ -433,20 +440,20 @@ type Usage = {
 
 const priceOf = (model: string, prompt: number): Price => {
   const id = model.toLowerCase()
-  if (prompt > HAIKU_LONG_PROMPT && /haiku-5-5/.test(id)) return HAIKU_LONG
-  return PRICES.find(([re]) => re.test(id))?.[1] ?? [4, 20, 0.2, 8]
+  if (prompt > HAIKU_LONG_PROMPT && /haiku/.test(id) && !/haiku-4/.test(id)) return HAIKU_LONG
+  return PRICES.find(([re]) => re.test(id))?.[1] ?? [4, 20, 0.2]
 }
 
 // `isRequest` says the usage is one model request, which is what a prompt-length price
 // is set by; a turn's sum is priced at the model's ordinary prices.
 const costOf = (model: string, u: Usage, isRequest: boolean): number => {
   const prompt = isRequest ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0
-  const [i, o, r, w] = priceOf(model, prompt)
+  const [i, o, r] = priceOf(model, prompt)
   return (
     ((u.input_tokens || 0) * i +
       (u.output_tokens || 0) * o +
       (u.cache_read_input_tokens || 0) * r +
-      (u.cache_creation_input_tokens || 0) * w) /
+      (u.cache_creation_input_tokens || 0) * i * WRITE_RATE) /
     1e6
   )
 }
@@ -927,6 +934,46 @@ async function updateAgents($: EngineInterface, fn: (list: AgentRun[]) => AgentR
   return next
 }
 
+// What Claude Code knows of an agent, on versions that report it.
+type EngineAgent = { id: string; status?: string; taskStatus?: string; cost?: { usd?: number } }
+
+const engineAgents = async ($: EngineInterface): Promise<EngineAgent[] | null> => {
+  const list: unknown = await $.agent.list().catch(() => null)
+  return Array.isArray(list) ? (list as EngineAgent[]) : null
+}
+
+/** What `/cost` was charged for an agent, over all its turns; undefined where the version doesn't say. */
+const engineCost = async ($: EngineInterface, agentId: string): Promise<number | undefined> => {
+  const usd = (await engineAgents($))?.find(a => a.id === agentId)?.cost?.usd
+  return typeof usd === 'number' && usd > 0 ? usd : undefined
+}
+
+/** An agent this young may not be in Claude Code's list yet. */
+const LISTED_AFTER_MS = 10_000
+
+/**
+ * Ends the runs that Claude Code says are over. An agent's end reaches this mod as its
+ * `turn.complete`; one that lands while the mod reloads is never heard, and its crab would
+ * walk for the rest of the session.
+ */
+async function reconcile($: EngineInterface, at: number): Promise<void> {
+  const known = await engineAgents($)
+  if (!known) return
+  // An agent missing from the list is over only if the whole session is idle, which it never
+  // is while an agent runs: some kinds, such as a workflow's agents, may not be listed.
+  const session = $.session as unknown as { info?: () => Promise<{ state?: { status?: string } }> }
+  const isIdle = (await session.info?.().catch(() => null))?.state?.status === 'idle'
+  const endOf = (a: AgentRun): AgentRun['status'] => {
+    if (a.status !== 'running' || at - a.startedAt < LISTED_AFTER_MS) return a.status
+    const info = known.find(k => k.id === (a.agentId ?? a.id))
+    // `taskStatus` first: an agent whose turn is over can read `waiting` in `status`.
+    const status = info ? (info.taskStatus ?? info.status) : isIdle ? 'completed' : 'running'
+    return status === 'completed' ? 'done' : status === 'failed' || status === 'killed' ? 'failed' : 'running'
+  }
+  if (!(await read($, agents)).some(a => endOf(a) !== a.status)) return
+  await updateAgents($, list => list.map(a => (endOf(a) === a.status ? a : { ...a, status: endOf(a), endedAt: at })))
+}
+
 /**
  * True while Netrunner draws this row on its WAITING line itself: it found the app draws
  * each band on its own (its `split`), and the line is up. The crew's own row then stays
@@ -1023,13 +1070,16 @@ export const register: Register = (on, options) => {
       description: 'Show or hide the panel of subagents: running, finished and planned, with model, context, cost and time',
     })
 
-    // Ticks the running agents' clocks; quiet when nothing runs.
+    // Ticks the running agents' clocks, and now and then checks them against Claude Code's
+    // own list; quiet when nothing runs.
+    let ticks = 0
     $.clock.every(1000, () => {
       void (async () => {
         const list = await read($, agents)
         if (!list.some(a => a.status === 'running')) return
         const at = await $.clock.now()
         await update($, now, () => at)
+        if (++ticks % 5 === 0) await reconcile($, at)
       })()
     })
     return started
@@ -1102,7 +1152,15 @@ export const register: Register = (on, options) => {
     if (started.deny !== undefined) return started
 
     const at = await $.clock.now()
+    // A finished agent that is sent another message runs again under its own id: the same row
+    // goes on, with what it has cost and how long it has worked so far.
+    const isResume = (e as { resume?: unknown }).resume !== undefined
     await updateAgents($, list => {
+      const before = isResume ? list.find(a => a.agentId !== undefined && a.agentId === started.agentId) : undefined
+      if (before) {
+        const again: AgentRun = { ...before, status: 'running', startedAt: at - elapsed(before, at), endedAt: undefined, round: before.round + 1 }
+        return [...list.filter(a => a.id !== before.id), again]
+      }
       const round = 1 + list.filter(a => norm(a.description) === norm(e.description) && e.description).length
       const run: AgentRun = {
         id: started.agentId ?? e.tool_use_id,
@@ -1139,6 +1197,7 @@ export const register: Register = (on, options) => {
     if (!agentId || !usage) return result
 
     const model = usage.model || e.model
+    const charged = await engineCost($, agentId)
     await updateAgents($, list =>
       list.map((a): AgentRun =>
         a.agentId !== agentId
@@ -1161,7 +1220,7 @@ export const register: Register = (on, options) => {
                 (usage.output_tokens || 0) +
                 (usage.cache_read_input_tokens || 0) +
                 (usage.cache_creation_input_tokens || 0),
-              costUsd: a.costUsd + costOf(model, usage, true),
+              costUsd: charged ?? a.costUsd + costOf(model, usage, true),
               steps: a.steps + 1,
             },
       ),
@@ -1173,6 +1232,7 @@ export const register: Register = (on, options) => {
     const agentId = e.agentId
     if (agentId) {
       const at = await $.clock.now()
+      const charged = await engineCost($, agentId)
       await updateAgents($, list =>
         list.map((a): AgentRun => {
           if (a.agentId !== agentId) return a
@@ -1193,6 +1253,7 @@ export const register: Register = (on, options) => {
                   costUsd: costOf(e.usage.model || a.model, e.usage, false),
                 }
               : {}),
+            ...(charged === undefined ? {} : { costUsd: charged }),
           }
         }),
       )

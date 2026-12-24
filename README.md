@@ -19,9 +19,9 @@ Switch with the dots on the open cache card in the desktop app, or with the `var
 ## What you get
 
 - **App look and background**: in the desktop app, the variant colors the whole window and draws a sparse network map behind the conversation, with packets drifting along its links. It moves slowly and stays in the corners, away from the text. It holds still if your system asks for reduced motion or you set `look` to `still`.
-- **Status band**: your 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache: **WARM** for an hour after the last request, then **COLD** with what the next message costs to re-cache. **▲** opens a card with the details and the variant dots.
-- **WAITING line**: when a turn ends with work still running (a background command or agent, a monitor, a workflow or a scheduled wake-up), the band says what the session is waiting on and for how long.
-- **Sweep**: a light runs along the band while anything in the session is running.
+- **Status band**: your 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache: **WARM** with the minutes it has left, then **COLD** with what the next message costs to re-cache. It lasts an hour on a subscription and five minutes on API billing or usage credits; the band shows whichever Claude Code reports. **▲** opens a card with the details and the variant dots.
+- **WAITING line**: when a turn ends with work still running (a background command or agent, a monitor, a workflow or a scheduled wake-up), the band says what the session is waiting on and for how long. A command or monitor still going after two hours turns into a dim **LEFT RUNNING** instead, since it is probably forgotten.
+- **Sweep**: a light runs along the band while anything in the session is running. A scheduled wake-up or work left running for hours doesn't keep it on.
 - **Hacker crabs**: running subagents show as walking crabs with a count and their task. `×N` or `/crew` opens the agents panel.
 - **Transcript skins**: five matching skins that color tool rows by kind, with spinner words like *Hacking the mainframe* and *Blaming DNS*, then *Pwned* or *Rooted* when done.
 - **Zero tokens**: everything is drawn from figures Claude Code already has. Nothing calls the model.
