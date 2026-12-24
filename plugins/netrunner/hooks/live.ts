@@ -24,6 +24,13 @@ const BL = table([
 const TR_NODES = table([[390, 110], [270, 64], [138, 150], [212, 252], [72, 310], [338, 226], [60, 70]])
 const BL_NODES = table([[96, 284], [228, 204], [164, 96], [336, 116], [54, 154], [302, 310], [430, 50]])
 
+/**
+ * How strong all of it is, from 0 (nothing) to 1: the light near the pointer and the ping
+ * alike. Kept faint on purpose, so the words of a reply stay the brightest thing on screen.
+ */
+const STRENGTH = 0.14
+/** What is left of the light while the pointer is over the app itself, such as a reply's text. */
+const OVER_TEXT = 0.4
 /** How far the light reaches, in points. */
 const REACH = 190
 /** A ping's speed, in points a second, and its life in seconds. */
@@ -46,7 +53,7 @@ const live = picture(p => {
   for (const pointer of pointers) {
     const d = length(vec2(p.point.x - pointer.at.x, p.point.y - pointer.at.y))
     // In over a quarter second, and out as `gone` counts from 0 to 1.
-    const here = min(pointer.age * 4, 1) * (1 - min(pointer.gone, 1))
+    const here = min(pointer.age * 4, 1) * (1 - min(pointer.gone, 1)) * (1 - (1 - OVER_TEXT) * pointer.over)
     near = max(near, smoothstep(REACH, 0, d) * here)
     // A press on the bare background, not one on the app's own buttons and text.
     const left = clamp(1 - pointer.age / LIFE, 0, 1) * pointer.down * (1 - pointer.over)
@@ -79,9 +86,9 @@ const live = picture(p => {
   const gy = fract((500 - (p.point.y - size.y / 2) / k) / 28) - 0.5
   const dot = smoothstep(2, 0.8, length(vec2(gx, gy)) * 28 * k)
 
-  // Bright wires, a fainter grid, and a pool of light too low to touch the words over it.
-  const bright = clamp(line * near * 0.85 + ring * 0.6, 0, 1)
-  const soft = clamp(dot * near * 0.45 + near * near * 0.12, 0, 1) * (1 - bright)
+  // The wires and the ping, a fainter grid, and a pool of light fainter still.
+  const bright = clamp((line * near * 0.85 + ring * 0.7) * STRENGTH, 0, 1)
+  const soft = clamp((dot * near * 0.45 + near * near * 0.12) * STRENGTH, 0, 1) * (1 - bright)
   return vec4(pr * bright + lr * soft, pg * bright + lg * soft, pb * bright + lb * soft, bright + soft)
 })
 

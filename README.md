@@ -18,7 +18,7 @@ Switch with `/netrunner <name>`, for example `/netrunner red-team`. It changes e
 
 ## What you get
 
-- **App look and background**: in the desktop app, the variant colors the whole window and draws a sparse network map behind the conversation, with packets drifting along its links. It moves slowly and stays in the corners, away from the text. Links and nodes light up near your pointer, and a click on the empty background sends a ping. It all holds still if your system asks for reduced motion or you set `look` to `still`.
+- **App look and background**: in the desktop app, the variant colors the whole window and draws a sparse network map behind the conversation, with packets drifting along its links. It moves slowly and stays in the corners, away from the text. Links and nodes lighten faintly near your pointer, and a click on the empty background sends a ping. It all holds still if your system asks for reduced motion or you set `look` to `still`.
 - **Message bubbles and fonts**: in the desktop app each variant draws your messages in a bubble of its own, and the conversation in its own font: code for Zero Day, a serif for Black ICE. Set `messages` to `app` to keep the app's own.
 - **Title bar**: a session you open in its own desktop window gets a faint tint of the variant's accent on its title bar. The window's own **Window options** button overrides it.
 - **Status band**: your 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache: **WARM** with the minutes it has left, then **COLD** with what the next message costs to re-cache. It lasts an hour on a subscription and five minutes on API billing or usage credits; the band shows whichever Claude Code reports. **▲** opens a card with the details and the variant dots.
