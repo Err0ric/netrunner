@@ -23,7 +23,10 @@ def answer(body):
     last = users[-1] if users else ''
     if not tools: return [text('ok')]
     is_sub = 'SUBAGENT-TASK' in first
-    has_result = '[[TOOL_RESULT]]' in last
+    # After an interruption the next prompt shares its message with the cut-off tool result.
+    tail = last.rsplit('[[TOOL_RESULT]]', 1)[-1]
+    fresh = 'SCENARIO' in tail and 'interrupted' in last
+    has_result = '[[TOOL_RESULT]]' in last and not fresh
     if is_sub:
         if has_result: return [text('Subagent finished its part.')]
         if 'AGAIN' in last: return [text('Subagent answered again.')]
@@ -32,6 +35,7 @@ def answer(body):
     everything = '\n'.join(users)
     ids = re.findall(r'agentId: (\w+)', everything)
     if has_result: return [text('Main thread is done for now.')]
+    last = tail if fresh else last
     if '<task-notification>' in last and 'SCENARIO' not in last: return [text('Noted the finished task.')]
     if 'SCENARIO bgshort' in last: return [tool('Bash', {'command': 'sleep 25', 'description': 'Short background job', 'run_in_background': True})]
     if 'SCENARIO resume' in last: return [tool('SendMessage', {'to': ids[-1] if ids else 'none', 'summary': 'One more question', 'message': 'AGAIN please'})]
