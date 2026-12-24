@@ -18,7 +18,8 @@ SRC=Err0ric/netrunner; [ "$REF" = main ] || SRC="$SRC#$REF"
 claude plugin marketplace add "$SRC"; claude plugin install netrunner@netrunner; claude plugin list
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 python3 e2e/mock_api.py 8799 & API=$!
-[ "$MODE" = desktop ] && export CLAUDE_CODE_ENTRYPOINT=claude-desktop
+[ "$MODE" = sdk ] || export CLAUDE_CODE_ENTRYPOINT=claude-desktop
+[ -n "${3:-}" ] && npm install -g @anthropic-ai/claude-code@$3 >/dev/null 2>&1; claude --version
 python3 e2e/drive.py "$REPO/e2e/dotprobe" "$MODE" "$REF"
 kill $API
 cat "$CLAUDE_CONFIG_DIR/settings.json"

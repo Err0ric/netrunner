@@ -8,7 +8,15 @@ def say(t):
     print('SAY', t, flush=True)
     p.stdin.write(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': t}}) + '\n'); p.stdin.flush()
 time.sleep(4); say('hello'); time.sleep(8)
-say('/netrunner'); time.sleep(3); say('/netrunner red-team'); time.sleep(6)
+if mode == 'reload':
+    say('/reload-plugins'); time.sleep(8); say('/netrunner red-team'); time.sleep(6)
+elif mode == 'config':
+    say('/config netrunner.variant=red-team'); time.sleep(6); say('/netrunner'); time.sleep(6)
+elif mode == 'outside':
+    print('RUN', subprocess.run(['claude', 'plugin', 'configure', 'netrunner@netrunner', '--values-stdin'], input=json.dumps({'variant': 'red-team'}), capture_output=True, text=True), flush=True); time.sleep(8)
+    say('/netrunner'); time.sleep(5); say('/netrunner zero-day'); time.sleep(6)
+else:
+    say('/netrunner'); time.sleep(3); say('/netrunner red-team'); time.sleep(6)
 if mode == 'open':
     src = 'Err0ric/netrunner#feat/look-ideas'
     env = {**os.environ}

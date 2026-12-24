@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['dots.sh feat/look-ideas', 'headless.sh main sdk', 'headless.sh main desktop', 'headless.sh feat/look-ideas desktop', 'headless.sh main open']
+        run: ['headless.sh feat/look-ideas reload', 'headless.sh feat/look-ideas config', 'headless.sh feat/look-ideas outside', 'headless.sh main desktop 2.1.350', 'headless.sh main desktop 2.1.340']
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
