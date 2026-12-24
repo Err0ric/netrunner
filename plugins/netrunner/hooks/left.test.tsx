@@ -14,10 +14,11 @@ const shell = (id: string, description: string) => ({ id, type: 'shell', status:
 type Any = any
 const world = (on: Any, extra: Record<string, unknown> = {}) => {
   const clock = mock.clock(on, { now: NOW })
+  mock.store(on)
   on('classic.Stop', () => ({}))
   on('classic.SessionStart', () => ({}))
   on('session.start', () => ({ cwd: '/repo' }))
-  on('session.measure', () => ({}))
+  on('session.measure', (_$: Any, e: Any) => ({ changed: e.changed }))
   on('turn.start', () => ({ turnId: 't1' }))
   on('turn.complete', () => ({ text: '' }))
   on('session.usage', () => ({ value: { rateLimits: [{ kind: 'seven_day', percentUsed: 12 }], context: { tokens: 0, window: 0 }, ...extra } }))
