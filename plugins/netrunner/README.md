@@ -7,9 +7,9 @@ A dark cyber theme for Claude Code: the Claude desktop app's Code tab and the `c
 ## What you get
 
 - **App look and background**: the variant colors the whole desktop app and draws a sparse network map behind the conversation, with packets drifting along its links. It holds still when your system asks for reduced motion or `look` is `still`.
-- **Status band** above the prompt: 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache, **WARM** for an hour after the last request, then **COLD** with what the next message costs to re-cache.
-- **WAITING line**: when a turn ends with work still running, the band says what the session is waiting on and for how long.
-- **Sweep**: a light runs along the band while anything in the session is running.
+- **Status band** above the prompt: 7-day and 5-hour usage (amber at 60%, red at 85%) and the prompt cache, **WARM** with the minutes it has left, then **COLD** with what the next message costs to re-cache.
+- **WAITING line**: when a turn ends with work still running, the band says what the session is waiting on and for how long. After two hours a command or monitor turns into a dim **LEFT RUNNING**.
+- **Sweep**: a light runs along the band while anything in the session is running, except work left running for hours.
 - **Hacker crabs**: running subagents show as walking crabs with a count and their task (`netrunner-crew`, installed with this plugin).
 - **Transcript skins**: five matching skins that color tool rows by kind (`skins`, installed with this plugin).
 - **File tree** in the variant's colors (`filetree`, installed with this plugin).

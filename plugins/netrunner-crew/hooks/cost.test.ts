@@ -31,20 +31,24 @@ const shows = async ($: Engine, text: RegExp) => {
   return ui.find({ type: 'Text', text })
 }
 
-// List prices in USD per million tokens, cache writes at the 1-hour rate: a turn of
-// 1M input, 1M output, 2M cache read and 1M cache write costs input + output + 2 × read + write.
+// List prices in USD per million tokens, cache writes at the 5-minute rate (1.25 × input),
+// which is what subagents get: a turn of 1M input, 1M output, 2M cache read and 1M cache
+// write costs input + output + 2 × read + 1.25 × input.
 const TURN: Usage = { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 2e6, cache_creation_input_tokens: 1e6 }
 const PRICED: readonly (readonly [model: string, shown: string])[] = [
-  ['claude-fable-5-1', '$80.5'], // 10 + 50 + 2 × 0.25 + 20
-  ['claude-fable-5', '$82.0'], // 10 + 50 + 2 × 1 + 20
-  ['claude-opus-5-5', '$32.4'], // 4 + 20 + 2 × 0.20 + 8
-  ['claude-opus-5', '$41.0'], // 5 + 25 + 2 × 0.50 + 10
-  ['claude-opus-4-8', '$41.0'],
-  ['claude-sonnet-5-5', '$16.2'], // 2 + 10 + 2 × 0.10 + 4
-  ['claude-sonnet-5', '$16.4'], // 2 + 10 + 2 × 0.20 + 4
-  ['claude-sonnet-4-6', '$24.6'], // 3 + 15 + 2 × 0.30 + 6
-  ['claude-haiku-5-5', '$0.82'], // 0.10 + 0.50 + 2 × 0.01 + 0.20
-  ['claude-haiku-4-5', '$8.20'], // 1 + 5 + 2 × 0.10 + 2
+  ['claude-fable-5-2', '$58.4'], // 8 + 40 + 2 × 0.20 + 10
+  ['claude-fable-5-1', '$73.0'], // 10 + 50 + 2 × 0.25 + 12.5
+  ['claude-fable-5', '$74.5'], // 10 + 50 + 2 × 1 + 12.5
+  ['claude-opus-5-6', '$29.4'], // 4 + 20 + 2 × 0.20 + 5
+  ['claude-opus-5-5', '$29.4'],
+  ['claude-opus-5', '$37.3'], // 5 + 25 + 2 × 0.50 + 6.25
+  ['claude-opus-5-20260301', '$37.3'], // a dated id is still the release without a minor number
+  ['claude-opus-4-8', '$37.3'],
+  ['claude-opus-5-9', '$29.4'], // a release newer than the table takes the newest known price
+  ['claude-sonnet-5-6', '$14.7'], // 2 + 10 + 2 × 0.10 + 2.5
+  ['claude-sonnet-5-5', '$14.7'],
+  ['claude-sonnet-5', '$14.9'], // 2 + 10 + 2 × 0.20 + 2.5
+  ['claude-haiku-4-5', '$7.45'], // 1 + 5 + 2 × 0.10 + 1.25
 ]
 
 for (const [model, shown] of PRICED) {
@@ -62,15 +66,15 @@ const LONG: Usage = { input_tokens: 20_000, output_tokens: 10_000, cache_read_in
 test('cost: a Haiku 5.5 request over 100K prompt tokens pays the long-prompt prices', async ($, on) => {
   await worker($, on, 'claude-haiku-5-5', LONG)
   await step($, 'claude-haiku-5-5')
-  // (20K × 0.50 + 10K × 2.50 + 50K × 0.05 + 50K × 1.00) / 1M = 0.0875; at the short-prompt prices it is 0.0175.
-  expect(await shows($, /≈\$0\.09 /)).toBeDefined()
+  // (20K × 0.50 + 10K × 2.50 + 50K × 0.05 + 50K × 0.625) / 1M = 0.069; at the short-prompt prices it is 0.014.
+  expect(await shows($, /≈\$0\.07 /)).toBeDefined()
 })
 
 test('cost: Haiku 4.5 has one price whatever the prompt length', async ($, on) => {
   await worker($, on, 'claude-haiku-4-5', LONG)
   await step($, 'claude-haiku-4-5')
-  // (20K × 1 + 10K × 5 + 50K × 0.10 + 50K × 2) / 1M = 0.175
-  expect(await shows($, /≈\$0\.1[78] /)).toBeDefined()
+  // (20K × 1 + 10K × 5 + 50K × 0.10 + 50K × 1.25) / 1M = 0.1375
+  expect(await shows($, /≈\$0\.14 /)).toBeDefined()
 })
 
 // The context bar: 130K tokens are 13% of Haiku 5.5's 1M window and 65% of Haiku 4.5's 200K.
@@ -81,3 +85,11 @@ for (const [model, percent] of [['claude-haiku-5-5', 13], ['claude-haiku-4-5', 6
     expect(await shows($, new RegExp(`ctx ${percent}%`))).toBeDefined()
   })
 }
+
+// Claude Code 2.1.358 keeps its own cost for each agent, fees and all: that figure wins over the table.
+test('cost: the figure Claude Code reports for the agent is shown instead of the estimate', async ($, on) => {
+  on('agent.list', () => ({ value: [{ id: 'a1', status: 'running', taskStatus: 'running', cost: { usd: 1.23 } }] }) as never)
+  await worker($, on, 'claude-opus-5-6', LONG)
+  await step($, 'claude-opus-5-6')
+  expect(await shows($, /≈\$1\.23 /)).toBeDefined()
+})

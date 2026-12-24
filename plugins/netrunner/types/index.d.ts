@@ -4,9 +4,11 @@ export type Window = { kind: string; percentUsed: number; resetsAt?: string }
 /**
  * The prompt cache as the band last saw it: when the main thread last sent a
  * request (clock milliseconds), how much context the next request re-sends,
- * the model's context window, and the model.
+ * the model's context window, and the model. `ttlMs` and `expiresAt` are Claude Code's own
+ * figures, on versions that report them; `expiresAt` is absent from a request's start until
+ * the next reading.
  */
-export type CacheFacts = { lastAt: number; tokens: number; window: number; model: string | null }
+export type CacheFacts = { lastAt: number; tokens: number; window: number; model: string | null; ttlMs?: number; expiresAt?: number }
 
 /** Whether the cache card is open, remembered only for the state it was set in. */
 export type Fold = { mode: 'warm' | 'cold'; open: boolean }
@@ -20,7 +22,7 @@ export type CrewRow = { count: number; source: string; w: number; h: number; hea
 
 declare module 'claude-code' {
   interface PluginState {
-    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; working: boolean; split: boolean }
+    'netrunner': { windows: Window[]; cache: CacheFacts | null; fold: Fold | null; waiting: WaitItem[]; held: WaitItem[]; working: boolean; split: boolean }
     // Read only: netrunner-crew's published row.
     'netrunner-crew': { row: CrewRow | null }
   }

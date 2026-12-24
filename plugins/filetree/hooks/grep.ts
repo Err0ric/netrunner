@@ -17,7 +17,9 @@ export const GREP_LIMIT = 200
 const GREP_MS = 15_000
 const GREP_WAIT_MS = 150
 const GREP_TEXT = 300
-const GREP_WORK = 50_000_000
+// Netrunner's copy: a tenth of upstream's budget. Claude Code 2.1.339 runs mods without a JIT,
+// where the upstream budget took 17 seconds or more to spend and the search froze meanwhile.
+const GREP_WORK = 5_000_000
 const GREP_LINE = 10_000
 export type GrepHit = { path: string; line: number; text: string }
 

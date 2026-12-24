@@ -3,8 +3,8 @@ import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { CacheFacts, CrewRow, Fold, WaitItem, Window } from '../types'
 import {
-  BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MIN, TTL_MS, WAIT, WORD, YELLOW,
-  bandPx, cardSvg, chipSvg, costOf, familyOf, fmtAge, fmtIdle, kindOf, mineModel, pillSvg, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
+  BG, BLUE, EMPTY, HUE, INK, MAGENTA, MUTED, PILL_H, PILL_W, PILL_W_TIGHT, RED, TEXT, TTL_MS, WAIT, WORD, YELLOW,
+  bandPx, cardSvg, chipSvg, costOf, fmtAge, fmtIdle, kindOf, leftChipSvg, pillSvg, priceOf, sweepSvg, SWEEP_H, usd, useVariant, waitChipSvg,
 } from './cache-art'
 import { DONE, SPINNER, VARIANT_IDS, VARIANTS, isNetrunnerPalette, skinName, variantOf } from './palettes'
 import type { VariantId } from './palettes'
@@ -87,6 +87,12 @@ const CELLS = 10
 const TIGHT_CELLS = 6
 const WARN_AT = 60
 const HIGH_AT = 85
+/**
+ * How long background work counts as something the session is waiting on. Past this it is
+ * more likely forgotten (a dev server, a command that never ends), so the band says LEFT
+ * RUNNING, dim, and stops the sweep.
+ */
+const LEFT_AFTER_MS = 2 * 60 * 60 * 1000
 /** How often the band redraws, so the countdown and the warm-to-cold flip stay current. */
 const TICK_MS = 30_000
 
@@ -103,6 +109,10 @@ const CREW_ROW = { plugin: 'netrunner-crew', key: 'row' } as const
 // The engine lists that work in the Stop hook's input; the band shows it until the next
 // turn starts, so "waiting" no longer looks the same as "finished".
 const waiting = atom({ plugin: 'netrunner', key: 'waiting' } as const, [] as WaitItem[])
+// The list as it stood when the running turn began. The turn's stop reads from it when each
+// item was first seen, so an age carries over from turn to turn; and an interrupted turn,
+// which has no stop, puts it back.
+const held = atom({ plugin: 'netrunner', key: 'held' } as const, [] as WaitItem[])
 
 // Whether a main-thread turn is running, from its own start and end. The band's
 // `isWorking` prop says the same, but the desktop app can hand the band false for
@@ -162,15 +172,26 @@ const fmtReset = (iso: string | undefined, now: number): string => {
 /** What the cache drawings read, or null until a request and its context size are known. */
 export const viewOf = (c: CacheFacts | null, now: number): CacheView | null => {
   if (!c || c.lastAt <= 0 || c.tokens <= 0) return null
-  const idleMs = Math.max(0, now - c.lastAt)
+  const ttlMs = c.ttlMs ?? TTL_MS
+  const leftMs = (c.expiresAt ?? c.lastAt + ttlMs) - now
   return {
-    mode: idleMs >= TTL_MS ? 'cold' : 'warm',
-    idle: fmtIdle(idleMs),
-    idleMin: Math.floor(idleMs / 60000),
+    mode: leftMs <= 0 ? 'cold' : 'warm',
+    idle: fmtIdle(Math.max(0, now - c.lastAt)),
+    leftMin: Math.max(0, Math.min(Math.round(ttlMs / 60000), Math.ceil(leftMs / 60000))),
+    ttlMin: Math.round(ttlMs / 60000),
     tokens: c.tokens,
     window: c.window,
-    mine: familyOf(c.model),
+    mine: priceOf(c.model),
   }
+}
+
+/** Claude Code's own word on the prompt cache (2.1.333 and later); nothing on older versions. */
+const cacheClock = (reading: unknown): { ttlMs?: number; expiresAt?: number } => {
+  const p = (reading as { promptCache?: { isWarm: boolean; expiresAt?: number; ttl: '5m' | '1h' } }).promptCache
+  if (!p) return {}
+  const ttlMs = p.ttl === '5m' ? 5 * 60 * 1000 : TTL_MS
+  // No expiry and not warm: nothing is cached, which is cold.
+  return { ttlMs, expiresAt: p.expiresAt ?? (p.isWarm ? undefined : 0) }
 }
 
 const pull = async ($: EngineInterface): Promise<void> => {
@@ -187,7 +208,28 @@ const measure = async ($: EngineInterface, lastAt: number | null, model: string 
     tokens: u.context.tokens && u.context.tokens > 0 ? u.context.tokens : (c?.tokens ?? 0),
     window: u.context.window || c?.window || 0,
     model: m || c?.model || null,
+    ...cacheClock(u),
   }))
+}
+
+/** True only when Claude Code itself says that nothing in the session runs. */
+const isIdle = async ($: EngineInterface): Promise<boolean> => {
+  try {
+    const info = (await $.session.info()) as { state?: { status?: string } }
+    return info.state?.status === 'idle'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Clears a `working` left on by a turn whose end this mod missed: a changed option or a
+ * /reload-plugins during a turn reloads the mod, and an end that lands in between is never
+ * heard. Claude Code 2.1.333 and later says whether the session is idle; older ones don't.
+ */
+const settle = async ($: EngineInterface): Promise<void> => {
+  if (!(await read($, working))) return
+  if (await isIdle($)) await update($, working, () => false)
 }
 
 /** A variant's name without the "Netrunner: " every skin label starts with. */
@@ -257,7 +299,10 @@ export const register: Register = (on, options) => {
       }
     })
     await pull($)
-    $.clock.every(TICK_MS, () => $.ui.invalidate('ui.render'))
+    $.clock.every(TICK_MS, () => {
+      void settle($).catch(() => undefined)
+      $.ui.invalidate('ui.render')
+    })
     return next(e)
   })
 
@@ -276,6 +321,10 @@ export const register: Register = (on, options) => {
     if (e.changed.includes('context') && e.context.tokens && e.context.tokens > 0) {
       const tokens = e.context.tokens
       await update($, cache, c => (c ? { ...c, tokens, window: e.context.window || c.window } : c))
+    }
+    if ((e.changed as readonly string[]).includes('promptCache')) {
+      const clock = cacheClock(e)
+      await update($, cache, c => (c ? { ...c, ...clock } : c))
     }
     return next(e)
   })
@@ -305,19 +354,24 @@ export const register: Register = (on, options) => {
     // The main thread stopped: no turn is running, whatever turn.complete said.
     await update($, working, () => false)
     const now = await $.clock.now()
-    const prev = await read($, waiting)
+    const prev = [...(await read($, waiting)), ...(await read($, held))]
     const seen = new Map(prev.map(w => [w.id, w.since]))
     const items = [
       ...(ev.background_tasks ?? []).map((t, i) => ({ id: `task-${t.id ?? i}`, text: taskText(t), kind: t.type ?? 'task' })),
       ...(ev.session_crons ?? []).map((c, i) => ({ id: `cron-${c.id ?? i}`, text: c.recurring ? 'loop (recurring)' : 'scheduled wake-up', kind: 'cron' })),
     ].map(w => ({ ...w, since: seen.get(w.id) ?? now }))
     await update($, waiting, () => items)
+    await update($, held, () => [])
     return r
   }).catch(($, e, next) => next(e)) // a band that fails to read the list never holds up the stop
 
   // A new main-thread turn is working, not waiting: the spinner says so. The next stop refills the list.
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
+      // A turn that a finished task woke names that task: it is not in flight any more.
+      const said = String((e as { text?: unknown }).text ?? '')
+      const list = (await read($, waiting)).filter(w => !said.includes(w.id.replace(/^(task|cron)-/, '')))
+      if (list.length > 0) await update($, held, () => list)
       await update($, waiting, () => [])
       await update($, working, () => true)
     }
@@ -328,14 +382,22 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     if (!e.agentId) {
       const now = await $.clock.now()
-      await update($, cache, c => ({ lastAt: now, tokens: c?.tokens ?? 0, window: c?.window ?? 0, model: c?.model ?? null }))
+      await update($, cache, c => ({ lastAt: now, tokens: c?.tokens ?? 0, window: c?.window ?? 0, model: c?.model ?? null, ttlMs: c?.ttlMs }))
     }
     yield* next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     // Cleared first, so a failing answer below cannot leave the sweep running.
-    if (!e.agentId) await update($, working, () => false)
+    if (!e.agentId) {
+      await update($, working, () => false)
+      // No stop came for this turn (it was interrupted): what was in flight before it still is.
+      const list = await read($, held)
+      if (list.length > 0) {
+        await update($, waiting, () => list)
+        await update($, held, () => [])
+      }
+    }
     const r = await next(e)
     if (e.agentId) return r
     // Catch up on the skins when the mod was not ready at start: cheap once done.
@@ -401,7 +463,14 @@ export const register: Register = (on, options) => {
     const kind = kindOf(columns)
 
     // Its own row, under the usage and cache, only while something is in flight.
-    const waits = await read($, waiting)
+    // Work in flight for hours is likely forgotten: it is named only when nothing newer is
+    // waiting, dim and still. A scheduled wake-up waits by design, and agents and workflows
+    // end by themselves, however long they take.
+    const all = await read($, waiting)
+    const isLeft = (w: WaitItem): boolean => !['cron', 'subagent', 'workflow'].includes(w.kind ?? '') && now - w.since >= LEFT_AFTER_MS
+    const current = all.filter(w => !isLeft(w))
+    const leftOnly = current.length === 0 && all.length > 0
+    const waits = [...current, ...all.filter(isLeft)]
     let waitRow = null
     // On a wide band with room to spare, WAITING and its age move up onto the usage row,
     // between the usage and the cache, and the line beneath is left to what is running.
@@ -411,13 +480,14 @@ export const register: Register = (on, options) => {
     let waitTop: RenderElement | null = null
     const first = waits[0]
     if (first) {
-      const oldest = Math.min(...waits.map(w => w.since))
+      const oldest = Math.min(...(leftOnly ? waits : current).map(w => w.since))
       const more = waits.length - 1
-      const wc = Svg ? waitChipSvg() : null
+      const word = leftOnly ? 'LEFT RUNNING' : 'WAITING'
+      const wc = Svg ? (leftOnly ? leftChipSvg() : waitChipSvg()) : null
       const chip = wc && Svg
-        ? <Svg key="wchip" source={wc.source} alt="WAITING" width={wc.w} height={wc.h} isInteractive />
-        : <Text key="wchip" backgroundColor={WAIT} color={INK} bold>{' ● WAITING '}</Text>
-      const age = <Text key="wage" color={WAIT} bold>{` · ${fmtAge(now - oldest)}`}</Text>
+        ? <Svg key="wchip" source={wc.source} alt={word} width={wc.w} height={wc.h} isInteractive />
+        : <Text key="wchip" backgroundColor={leftOnly ? EMPTY : WAIT} color={leftOnly ? MUTED : INK} bold>{` ● ${word} `}</Text>
+      const age = <Text key="wage" color={leftOnly ? MUTED : WAIT} bold>{` · ${fmtAge(now - oldest)}`}</Text>
 
       // netrunner-crew draws running subagents as a crab row. While waiting, it joins
       // this line whole: WAITING and its age, then the crabs, their task and ×N, then
@@ -499,7 +569,8 @@ export const register: Register = (on, options) => {
 
     // The sweep runs across the bottom of the band whenever anything in this session is
     // running: a turn in progress, work the session is WAITING on, or subagents (the crab
-    // row beneath). It stops only when nothing is.
+    // row beneath). A scheduled wake-up is not running yet, and work LEFT RUNNING for hours
+    // no longer counts, or one forgotten command would keep the light on for days.
     const crewBelow = (below as { props?: { key?: string } } | null)?.props?.key === 'savvy-crew-wrap'
     // The crew's row nested beneath this band means the app nests the bands after all, so a
     // `split` set by mistake is dropped: a draw can land between netrunner-crew updating its
@@ -508,7 +579,7 @@ export const register: Register = (on, options) => {
     if (crewBelow && (await read($, split))) $.clock.after(1, () => update($, split, () => false))
     // Where the bands are drawn apart, running subagents are read from the published row.
     const crewApart = (await read($, split)) && ((await $.state.get(CREW_ROW)).value?.count ?? 0) > 0
-    const busy = Boolean(e.props.isWorking) || (await read($, working)) || waits.length > 0 || crewBelow || crewApart
+    const busy = Boolean(e.props.isWorking) || (await read($, working)) || current.some(w => w.kind !== 'cron') || crewBelow || crewApart
     // The desktop band is about 8.5 CSS px a reported column (bandPx's 12 is the card's
     // scale; measured: 89 columns, a band about 750px wide). At 8 a column the line
     // stopped short of the band's right edge. A few px too wide is cropped and unseen; much
@@ -599,7 +670,7 @@ export const register: Register = (on, options) => {
     )
     const usage = list.length > 0
       ? list.map(isWide ? wide : stacked)
-      : [<Box key="wait" flexShrink={0} marginRight={3}><Text color={MUTED}>waiting for the first reply</Text></Box>]
+      : [<Box key="wait" flexShrink={0} marginRight={3}><Text color={MUTED}>{view ? 'no plan limits reported' : 'waiting for the first reply'}</Text></Box>]
 
     // Before the first reply there is no cache to show.
     if (!view) {
@@ -618,7 +689,7 @@ export const register: Register = (on, options) => {
     const mode = view.mode
     const cold = mode === 'cold'
     const hue = HUE[mode]
-    const mine = mineModel(view)
+    const mine = view.mine
     const stored = await read($, fold)
     // Folding needs the card, and the card is a drawing: the terminal stays folded.
     // Always starts folded; only a click opens it, and that choice holds across warm/cold flips.
@@ -637,9 +708,9 @@ export const register: Register = (on, options) => {
       ? [
           <Text key="idle" color={hue} bold>{` ${view.idle}`}</Text>,
           mine ? <Text key="dot" color={MUTED}> · </Text> : null,
-          mine ? <Text key="cost" color={TEXT} bold>{usd(costOf(mine, mode, view.tokens))}</Text> : null,
+          mine ? <Text key="cost" color={TEXT} bold>{usd(costOf(mine, mode, view.tokens, view.ttlMin))}</Text> : null,
         ]
-      : [<Text key="left" color={hue} bold>{` ${Math.max(0, TTL_MIN - view.idleMin)}m`}</Text>]
+      : [<Text key="left" color={hue} bold>{` ${view.leftMin}m`}</Text>]
 
     // While the card is open, one dot per variant sits just left of the fold glyph, on the
     // row that is already there: no row of its own. Each dot is its variant's accent; the
@@ -694,10 +765,10 @@ export const register: Register = (on, options) => {
           {open ? null : (
             <Box key="block" flexDirection="column" flexShrink={0} marginRight={1}>
               <Box flexDirection="row" alignItems="center">{badge}</Box>
-              <Text color={hue} bold>{cold ? `${view.idle} idle` : `${Math.max(0, TTL_MIN - view.idleMin)}m left`}</Text>
+              <Text color={hue} bold>{cold ? `${view.idle} idle` : `${view.leftMin}m left`}</Text>
               {mine ? (
                 <Box flexDirection="row">
-                  <Text color={TEXT} bold>{usd(costOf(mine, mode, view.tokens))}</Text>
+                  <Text color={TEXT} bold>{usd(costOf(mine, mode, view.tokens, view.ttlMin))}</Text>
                   <Text color={MUTED}> next</Text>
                 </Box>
               ) : null}

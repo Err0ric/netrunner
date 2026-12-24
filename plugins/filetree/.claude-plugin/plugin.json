@@ -1,6 +1,6 @@
 {
   "name": "filetree",
-  "version": "0.9.0-netrunner.1",
+  "version": "0.9.0-netrunner.2",
   "description": "An IDE-style file tree for Claude Code by Kurt Buhler (MIT), the copy included in Netrunner: a docked pane that shows what Claude reads, writes and commits and where, with git status, search, preview, diff and a treemap. /filetree opens it. With the netrunner plugin its colors follow the theme variant. This copy also shows activity in other git worktrees of the same repository.",
   "types": "./types/index.d.ts",
   "author": {
