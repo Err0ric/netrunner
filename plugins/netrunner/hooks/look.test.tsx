@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { VARIANTS } from './palettes'
+import { lookFor } from './look'
+import { VARIANTS, VARIANT_IDS } from './palettes'
 
 const PLUGIN = 'netrunner'
 const start = { source: 'startup', cwd: '/repo', surface: 'desktop', isInteractive: true }
@@ -80,4 +81,12 @@ test("another theme's backdrop is left alone", async ($, on) => {
   engine(on, [])
   await $.session.start(start as never)
   expect(await backdrop($, 'someone-elses-scene')).not.toContain('@keyframes travel')
+})
+
+test("a session's own window gets the variant's accent on its title bar", () => {
+  for (const id of VARIANT_IDS) {
+    const { look, problems } = lookFor(VARIANTS[id])
+    expect([id, look.colors?.inputs.dark?.['bg-title-bar']]).toEqual([id, VARIANTS[id].look.roles.accent])
+    expect(problems.filter(p => p.startsWith("Desktop won't paint"))).toEqual([])
+  }
 })

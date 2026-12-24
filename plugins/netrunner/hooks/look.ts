@@ -120,6 +120,9 @@ export function lookFor(v: Variant, messages: MessageMode = 'app'): { look: Them
       },
     },
   })
+  // A session opened in its own desktop window: its title bar takes a little of the accent.
+  // The app decides how much; versions that don't know the name keep their gray bar.
+  theme.inputs.dark = { ...theme.inputs.dark, 'bg-title-bar': roles.accent as `#${string}` }
   return {
     look: {
       colors: theme,
