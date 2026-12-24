@@ -24,16 +24,16 @@ type Point = [number, number]
 type NetMap = Record<string, Point>
 
 // Top-right map, in the 1600 x 1000 scene box.
-const TR: NetMap = {
+export const TR: NetMap = {
   a: [1210, 110], b: [1330, 64], c: [1462, 150], d: [1388, 252], e: [1528, 310], f: [1262, 226], g: [1540, 70],
 }
-const TR_LINKS = ['ab', 'bc', 'cd', 'df', 'fa', 'ce', 'de', 'cg', 'bg']
+export const TR_LINKS = ['ab', 'bc', 'cd', 'df', 'fa', 'ce', 'de', 'cg', 'bg']
 
 // Bottom-left map.
-const BL: NetMap = {
+export const BL: NetMap = {
   a: [96, 716], b: [228, 796], c: [164, 904], d: [336, 884], e: [54, 846], f: [302, 690], g: [430, 950],
 }
-const BL_LINKS = ['fa', 'ab', 'bc', 'ce', 'ea', 'bd', 'dc', 'dg', 'fb']
+export const BL_LINKS = ['fa', 'ab', 'bc', 'ce', 'ea', 'bd', 'dc', 'dg', 'fb']
 
 const at = (m: NetMap, k: string): string => (m[k] ?? [0, 0]).join(' ')
 const route = (m: NetMap, keys: string): string => 'M' + [...keys].map(k => at(m, k)).join(' L')
@@ -97,6 +97,13 @@ ${still ? hold : ''}
 <svg class="pin" x="0" y="100%" overflow="visible"><g transform="translate(0 -1000)">${map(BL, BL_LINKS, [['fabdg', 30, 8], ['ecdb', 22, 3]], 'a', 6)}</g></svg>
 <rect width="100%" height="100%" fill="url(#vignette)"/>
 </svg>`
+}
+
+/** live.ts's colors for a variant: the links and the packets on them, each lane 0 to 1. */
+export function liveValues(look: AppLook): Record<'lr' | 'lg' | 'lb' | 'pr' | 'pg' | 'pb', number> {
+  const lane = (hex: string, i: number): number => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255
+  const { link, packet } = look.scene
+  return { lr: lane(link, 0), lg: lane(link, 1), lb: lane(link, 2), pr: lane(packet, 0), pg: lane(packet, 1), pb: lane(packet, 2) }
 }
 
 /** The variant's look for `$.theme.set`, and the contrast lines makeColors found. */

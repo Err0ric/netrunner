@@ -11,7 +11,7 @@ import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
 import { LINK_W, READOUT_H, READOUT_W } from './readout'
 import type { ReadoutMode, ReadoutProps } from './readout'
-import { lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
+import { liveValues, lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
 
 // Netrunner: a band above the prompt with pill bars for how much of each usage window
 // is USED (7-day, then 5-hour; amber at 60%, red with HIGH at 85%), the prompt cache
@@ -282,6 +282,8 @@ export const register: Register = (on, options) => {
   const showReadout = options.readout !== 'hide'
   const scene = lookMode === 'off' ? '' : sceneSvg(variantOf(variant).look, lookMode === 'still')
 
+  const live = liveValues(variantOf(variant).look)
+
   on('session.start', async ($, e, next) => {
     // The whole app's look (desktop and mobile): the variant's surfaces and the network map.
     if (lookMode !== 'off') {
@@ -353,8 +355,18 @@ export const register: Register = (on, options) => {
     if (!scene || (e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.scene !== sceneName(variantOf(variant))) {
       return next(e)
     }
-    const { Svg } = $.ui.resolve(e)
-    return <Svg source={scene} alt="A sparse network map with packets drifting slowly between nodes" isInteractive />
+    const ui = $.ui.resolve(e)
+    const { Svg } = ui
+    const drawing = <Svg source={scene} alt="A sparse network map with packets drifting slowly between nodes" isInteractive />
+    // The map answers the pointer on a desktop that plays shaders (Claude Code 2.1.326 and
+    // later). `still` holds that too.
+    if (lookMode !== 'animated' || e.surface !== 'desktop' || !('Shader' in ui)) return drawing
+    const { Shader } = ui
+    return (
+      <Shader module="./live.ts" values={live}>
+        {drawing}
+      </Shader>
+    )
   })
 
   on('session.measure', async ($, e, next) => {
