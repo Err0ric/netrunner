@@ -20,17 +20,21 @@ tmux new-session -d -s cc -x 190 -y 50 "cd /tmp/e2e/work && claude --model claud
 shot() { sleep "$2"; tmux capture-pane -p -t cc > "/tmp/e2e/shots/$1.txt"; tmux capture-pane -p -e -t cc > "/tmp/e2e/shots/$1.ansi"; echo "=================== $1 $(date -u +%T)"; grep -v '^ *$' "/tmp/e2e/shots/$1.txt" | tail -${3:-13}; }
 say() { tmux send-keys -t cc -l "$1"; sleep 1; tmux send-keys -t cc Enter; }
 shot 00-start 8
-say '/filetree'; sleep 1
-say 'SCENARIO bgshort'; shot 01-shell 6
-say 'SCENARIO slow'; sleep 4; tmux send-keys -t cc Escape; shot 02-interrupted-with-shell 3
-shot 03-shell-finished 18
-say 'SCENARIO agent-stuck'; shot 04-stuck-early 8; shot 05-stuck-late 12
-say 'SCENARIO hello'; shot 06-stuck-after-next-turn 7
-say '/tasks'; shot 07-tasks 3 30; tmux send-keys -t cc Escape
+say 'SCENARIO agent-plain'; shot 05-agent-running 6; shot 06-agent-finished 12
+say '/crew'; shot 07-crew-panel 3 45
+say 'SCENARIO resume'; shot 08-resumed 12 45
+say 'SCENARIO agent-long'; shot 09-long 6 45
+say 'SCENARIO kill'; shot 10-killed 8 45
+say '/crew'; sleep 1
+say 'SCENARIO bgshort'; shot 11-shell 5
+say 'SCENARIO slow'; sleep 4; tmux send-keys -t cc Escape; shot 12-interrupted-with-shell 3
+shot 13-shell-finished 18
+say 'SCENARIO agent-stuck'; shot 14-stuck-early 10; shot 15-stuck-late 32
+say 'SCENARIO hello'; shot 16-stuck-after-next-turn 7
+say '/skin netrunner-zero-day'; shot 17-skin 3; grep -o '48;2;[0-9;]*\|38;2;[0-9;]*' /tmp/e2e/shots/16-*.ansi | sort | uniq -c | sort -rn | head -5; echo --; grep -o '48;2;[0-9;]*\|38;2;[0-9;]*' /tmp/e2e/shots/17-*.ansi | sort | uniq -c | sort -rn | head -5
 kill $API
 echo "=================== probe"; cut -c1-1100 /tmp/e2e/probe.log
 echo "=================== api"; cut -c1-200 /tmp/e2e/api.log
 echo "=================== mod lines in the debug log"; grep -iE 'netrunner|hook skipped|plugin|mod ' /tmp/e2e/debug.log | cut -c1-300 | grep -vE 'clearPluginCache|Checking plugin|Read hooks.json|Keeping ' | tail -60
-find "$REPO" "$CLAUDE_CONFIG_DIR" -path '*types/claude-code*' -name '*.d.ts' | head
-echo "=================== types"; gzip -9c "$REPO"/e2e/probe/.claude-plugin/types/claude-code/index.d.ts | base64 -w 4000; echo "=================== end"; mkdir -p /tmp/e2e/types; cp -r "$REPO"/e2e/probe/.claude-plugin/types /tmp/e2e/types/ 2>/dev/null
+echo "=================== end"
 true

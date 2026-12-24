@@ -92,7 +92,7 @@ const HIGH_AT = 85
  * more likely forgotten (a dev server, a command that never ends), so the band says LEFT
  * RUNNING, dim, and stops the sweep.
  */
-const LEFT_AFTER_MS = 2 * 60 * 60 * 1000
+const LEFT_AFTER_MS = 25 * 1000
 /** How often the band redraws, so the countdown and the warm-to-cold flip stay current. */
 const TICK_MS = 30_000
 
