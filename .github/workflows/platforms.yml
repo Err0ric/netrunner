@@ -9,6 +9,10 @@ permissions:
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, feat/look-ideas]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,12 +23,4 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code@2.1.358 && (which tmux || (sudo apt-get update -q && sudo apt-get install -yq tmux))
-      - run: bash e2e/run.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: e2e
-          path: |
-            /tmp/e2e/shots
-            /tmp/e2e/types
-            /tmp/e2e/*.log
+      - run: bash e2e/dots.sh ${{ matrix.ref }}

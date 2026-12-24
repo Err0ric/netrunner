@@ -1,0 +1,1 @@
+{ "name": "dotprobe", "version": "0.0.1", "description": "Logs the events a session raises, for checking a mod against a new Claude Code." }
