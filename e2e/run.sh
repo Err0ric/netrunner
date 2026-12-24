@@ -12,7 +12,7 @@ python3 - <<'P'
 import json, os
 d = os.environ['CLAUDE_CONFIG_DIR']; key = os.environ['ANTHROPIC_API_KEY']
 json.dump({'hasCompletedOnboarding': True, 'theme': 'dark', 'customApiKeyResponses': {'approved': [key[-20:]], 'rejected': []}, 'projects': {'/tmp/e2e/work': {'hasTrustDialogAccepted': True, 'hasCompletedProjectOnboarding': True}}}, open(d + '/.claude.json', 'w'))
-json.dump({'permissions': {'allow': ['Bash', 'Agent', 'SendMessage', 'TaskStop'], 'defaultMode': 'acceptEdits'}, 'tui': os.environ.get('E2E_TUI', 'fullscreen')}, open(d + '/settings.json', 'w'))
+json.dump({'permissions': {'allow': ['Bash', 'Agent', 'SendMessage', 'TaskStop'], 'defaultMode': 'acceptEdits'}, 'pluginConfigs': {'netrunner@netrunner': {'options': {'variant': 'red-team'}}}, 'tui': os.environ.get('E2E_TUI', 'fullscreen')}, open(d + '/settings.json', 'w'))
 P
 claude plugin marketplace add "$REPO"; claude plugin install netrunner@netrunner --scope user; claude plugin list
 python3 e2e/mock_api.py 8799 & API=$!
@@ -21,10 +21,7 @@ shot() { sleep "$2"; tmux capture-pane -p -t cc > "/tmp/e2e/shots/$1.txt"; tmux 
 say() { tmux send-keys -t cc -l "$1"; sleep 1; tmux send-keys -t cc Enter; }
 shot 00-start 8
 cols() { grep -oE '[34]8;(2|5);[0-9;]+' "/tmp/e2e/shots/$1.ansi" | sort | uniq -c | sort -rn | head -8; }
-say 'SCENARIO hello'; shot 01-black-ice 6; cols 01-black-ice
-say '/skin netrunner-zero-day'; shot 02-zero-day 5; say 'SCENARIO hello'; shot 03-zero-day-turn 6; cols 03-zero-day-turn
-say '/skin netrunner-ghost'; shot 04-ghost 5; say 'SCENARIO hello'; shot 05-ghost-turn 6; cols 05-ghost-turn
-say '/filetree'; shot 06-filetree 5; cols 06-filetree
+say 'SCENARIO bgshort'; shot 01-red-team 6; cols 01-red-team
 kill $API
 echo "=================== probe"; cut -c1-1100 /tmp/e2e/probe.log
 echo "=================== api"; cut -c1-200 /tmp/e2e/api.log
