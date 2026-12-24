@@ -11,6 +11,7 @@ import type { VariantId } from './palettes'
 import type { CacheView } from './cache-art'
 import { LINK_W, READOUT_H, READOUT_W } from './readout'
 import type { ReadoutMode, ReadoutProps } from './readout'
+import { saveAt, spotOf } from './save'
 import { liveValues, lookFor, lookModeOf, messageModeOf, sceneName, sceneSvg } from './look'
 
 // Netrunner: a band above the prompt with pill bars for how much of each usage window
@@ -246,30 +247,23 @@ const settle = async ($: EngineInterface): Promise<void> => {
  * the app's look, the network map and the transcript skin all follow from there.
  */
 export const pickVariant = async ($: EngineInterface, id: VariantId): Promise<void> => {
-  const rows = await $.config.list().catch(() => [])
-  const key = rows.find(r => /^netrunner(@[^.]+)?\.variant$/.test(r.key))?.key ?? 'netrunner.variant'
-  const r = (await $.config.set({ key, value: id }).catch((err: unknown) => ({
-    deny: err instanceof Error ? err.message : String(err),
-  }))) as { deny?: string }
-  if (r.deny) void $.ui.toast(`Netrunner: ${shortName(id)} not saved: ${r.deny}`)
+  const why = await saveAt($, await spotOf($, 'netrunner', 'variant'), 'variant', id)
+  if (why) void $.ui.toast(`Netrunner: ${shortName(id)} not saved: ${why}`)
 }
 
 /**
  * Points the filetree mod's `palette` option at the variant's line, so its folders and
- * git colors follow the theme. Only when filetree is installed (its row is listed), and
- * only over an empty palette or one Netrunner wrote: a palette of the person's own stays.
+ * git colors follow the theme. Only when filetree is installed and on, and only over an empty palette or one Netrunner wrote: a palette of the person's own stays.
  * The write reloads filetree, which redraws with it.
  */
 export const syncFiletree = async ($: EngineInterface, variant: VariantId): Promise<'set' | 'same' | 'kept' | 'absent'> => {
-  const rows = await $.config.list().catch(() => [])
-  const row = rows.find(r => /^filetree(@[^.]+)?\.palette$/.test(r.key))
-  if (!row || row.isLocked) return 'absent'
+  const spot = await spotOf($, 'filetree', 'palette')
+  if (!spot || spot.isLocked) return 'absent'
   const want = VARIANTS[variant].filetree
-  const now = typeof row.value === 'string' ? row.value : ''
+  const now = typeof spot.value === 'string' ? spot.value : ''
   if (now === want) return 'same'
   if (!isNetrunnerPalette(now)) return 'kept'
-  const r = (await $.config.set({ key: row.key, value: want }).catch(() => ({ deny: 'failed' }))) as { deny?: string }
-  return r.deny ? 'kept' : 'set'
+  return (await saveAt($, spot, 'palette', want)) ? 'kept' : 'set'
 }
 
 export const register: Register = (on, options) => {
